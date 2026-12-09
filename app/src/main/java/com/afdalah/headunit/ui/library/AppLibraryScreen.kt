@@ -44,7 +44,7 @@ import com.afdalah.headunit.ui.theme.HuDimens
 import com.afdalah.headunit.ui.theme.HuShapes
 import com.afdalah.headunit.ui.theme.HuTheme
 
-/** Categorized app drawer. Locked while moving (no long scrolling lists, no browsing). */
+/** Categorized app drawer. Open while driving too (the owner's choice). */
 @Composable
 fun AppLibraryScreen(
     moving: Boolean,
@@ -55,10 +55,6 @@ fun AppLibraryScreen(
 ) {
     Column(Modifier.fillMaxSize().padding(HuDimens.gutter)) {
         ScreenHeader(if (pickingSlot != null) "Choose sidebar app" else "App Library") { actions.openScreen(Screen.DASHBOARD) }
-        if (moving) {
-            AvailableWhenParked("Browse all apps once the car is stopped.", Modifier.fillMaxSize())
-            return@Column
-        }
         val app = LocalContext.current.app
         val all by app.apps.apps.collectAsStateWithLifecycle()
         val present = AppCategory.entries.filter { cat -> all.any { it.category == cat } }

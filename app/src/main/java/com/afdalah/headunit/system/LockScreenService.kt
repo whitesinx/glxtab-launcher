@@ -98,6 +98,45 @@ class LockScreenService : AccessibilityService() {
             return generateSequence(title) { it.parent }.firstOrNull { it.isClickable }?.performAction(AccessibilityNodeInfo.ACTION_CLICK) ?: false
         }
 
+        // Bluetooth settings (Settings.ACTION_BLUETOOTH_SETTINGS), as One UI 5.1 lays it out: a switch bar whose
+        // switch_text reads On/Off, then "Paired devices" rows (title = device name, wrapped in direction marks),
+        // then "Available devices".
+
+        private fun foregroundRoots(): List<AccessibilityNodeInfo> {
+            val s = instance ?: return emptyList()
+            return runCatching {
+                s.windows.mapNotNull { it.root }.filter { it.packageName?.toString() != s.packageName }
+            }.getOrDefault(emptyList())
+        }
+
+        private fun clean(t: CharSequence?) = t?.toString()?.replace(Regex("[\u200E\u200F\u202A-\u202E]"), "")?.trim()
+
+        /** Turns Bluetooth on from its settings screen; true when it had to (it was off). */
+        fun bluetoothSwitchOn(): Boolean {
+            val nodes = foregroundRoots().flatMap { all(it).toList() }
+            val text = nodes.firstOrNull { it.viewIdResourceName?.endsWith("/switch_text") == true } ?: return false
+            if (clean(text.text).equals("On", ignoreCase = true)) return false
+            val bar = nodes.firstOrNull { it.viewIdResourceName?.endsWith("/switch_bar") == true } ?: return false
+            return bar.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        }
+
+        /** Paired device names on the Bluetooth settings screen, in the order shown (One UI: most recent first). */
+        fun bluetoothPairedDevices(): List<String> {
+            val titles = foregroundRoots().flatMap { all(it).toList() }
+                .filter { it.viewIdResourceName?.endsWith("/title") == true }
+                .mapNotNull { clean(it.text) }
+            val from = titles.indexOf("Paired devices")
+            if (from < 0) return emptyList()
+            return titles.drop(from + 1).takeWhile { it != "Available devices" }
+        }
+
+        /** Taps the paired device [name] (which connects it). */
+        fun bluetoothTap(name: String): Boolean {
+            val title = foregroundRoots().flatMap { all(it).toList() }
+                .firstOrNull { it.viewIdResourceName?.endsWith("/title") == true && clean(it.text) == name } ?: return false
+            return generateSequence(title) { it.parent }.firstOrNull { it.isClickable }?.performAction(AccessibilityNodeInfo.ACTION_CLICK) ?: false
+        }
+
         /** Closes the panel with its Done button (or BACK). */
         fun wifiPanelDone(): Boolean {
             val done = settingsRoots().flatMap { all(it).toList() }.firstOrNull { it.viewIdResourceName?.endsWith("/done") == true }

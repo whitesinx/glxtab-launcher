@@ -267,8 +267,8 @@ fun AppIcon(packageName: String, modifier: Modifier = Modifier, size: Dp = HuDim
 }
 
 /**
- * An app shortcut drawn like the head unit's own buttons: a round [HuTheme] fill with a one-colour glyph, the app's
- * themed-icon glyph when it has one, else a line icon for a known app, else its initial.
+ * An app shortcut drawn like the head unit's own buttons: a round [HuTheme] fill with a one-colour glyph: a line icon
+ * for a known app (matching the app's own icon set), else the app's themed-icon glyph, else its initial.
  */
 @Composable
 fun AppGlyphButton(packageName: String, label: String, modifier: Modifier = Modifier, size: Dp = HuDimens.minTarget) {
@@ -286,15 +286,15 @@ fun AppGlyphButton(packageName: String, label: String, modifier: Modifier = Modi
         val g = glyph
         val fallback = FALLBACK_GLYPHS[packageName]
         when {
+            fallback != null -> HuIcon(fallback, null, size = size * 0.42f, tint = c.labelPrimary)
             g != null -> Image(g, null, Modifier.size(glyphSize), colorFilter = ColorFilter.tint(c.labelPrimary))
             !loaded -> Unit
-            fallback != null -> HuIcon(fallback, null, size = size * 0.42f, tint = c.labelPrimary)
             else -> HuText(label.take(1).uppercase(), HuTheme.type.title3, maxLines = 1)
         }
     }
 }
 
-/** Line icons for the default shortcuts, used when the app ships no themed-icon glyph. */
+/** Line icons for the default shortcuts (Lucide, like the rest of the head unit). */
 private val FALLBACK_GLYPHS = mapOf(
     "com.netflix.mediaclient" to R.drawable.ic_clapperboard,
     "com.google.android.youtube" to R.drawable.ic_tv_minimal_play,

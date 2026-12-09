@@ -134,6 +134,7 @@ fun NavMap(
         val m = map ?: return@LaunchedEffect
         style = null
         m.setStyle(Style.Builder().fromUri(if (dark) STYLE_NIGHT else STYLE_DAY)) { s ->
+            if (dark) MapLayers.neutralizeDark(s)
             MapLayers.addBuildings(s, dark)
             s.addSource(GeoJsonSource(ROUTE_SOURCE))
             // Casing under the line, like Google's route.
@@ -213,13 +214,19 @@ fun NavMap(
         val click = MapLibreMap.OnMapClickListener { at ->
             val p = m!!.projection.toScreenLocation(at)
             val r = 28 * context.resources.displayMetrics.density
-            val hit = m.queryRenderedFeatures(android.graphics.RectF(p.x - r, p.y - r, p.x + r, p.y + r), MapLayers.FUEL).firstOrNull()
+            val box = android.graphics.RectF(p.x - r, p.y - r, p.x + r, p.y + r)
+            // SPBU first, then coffee, then jogging tracks (badge or the track itself).
+            val (hit, kind) = listOf(
+                MapLayers.FUEL to "SPBU", MapLayers.COFFEE to "Coffee",
+                MapLayers.JOG to "Jogging track", "${MapLayers.JOG}-poi" to "Jogging track", MapLayers.JOG_LINE to "Jogging track",
+            ).firstNotNullOfOrNull { (layer, kind) -> m.queryRenderedFeatures(box, layer).firstOrNull()?.let { it to kind } }
+                ?: (null to "")
             val point = hit?.geometry() as? org.maplibre.geojson.Point
             if (hit != null) {
-                val name = if (hit.hasNonNullValueForProperty("name")) hit.getStringProperty("name") else "SPBU"
-                // The station's own position; the tap point if the tile gave none.
+                val name = if (hit.hasNonNullValueForProperty("name")) hit.getStringProperty("name") else kind
+                // The place's own position; the tap point for a track (an area) or if the tile gave none.
                 fuelCard = com.afdalah.headunit.nav.InCardNavigation.Place(
-                    name, "SPBU", point?.latitude() ?: at.latitude, point?.longitude() ?: at.longitude,
+                    name, kind, point?.latitude() ?: at.latitude, point?.longitude() ?: at.longitude,
                 )
             } else {
                 onTapState.value()
@@ -248,11 +255,13 @@ fun NavMap(
         val lc = m.locationComponent
         if (!lc.isLocationComponentActivated) return@LaunchedEffect
         val h = height.toDouble()
+        // The card's top row of chips covers the map's top: keep the car (and the view's centre) below it.
+        val overlay = (context.resources.displayMetrics.density * OVERLAY_TOP_DP).toDouble()
         // Heading-up with the car low on the card while driving; flat, north-up and centred when parked.
         val (mode, tilt, top) = when {
-            guiding -> Triple(CameraMode.TRACKING_GPS, TILT, h * 0.5)
-            moving -> Triple(CameraMode.TRACKING_GPS, 0.0, h * 0.3)
-            else -> Triple(CameraMode.TRACKING, 0.0, 0.0)
+            guiding -> Triple(CameraMode.TRACKING_GPS, TILT, maxOf(h * 0.5, overlay))
+            moving -> Triple(CameraMode.TRACKING_GPS, 0.0, maxOf(h * 0.3, overlay))
+            else -> Triple(CameraMode.TRACKING, 0.0, overlay)
         }
         lc.renderMode = if (mode == CameraMode.TRACKING) RenderMode.NORMAL else RenderMode.GPS
         // Zoom and tilt go with the mode change; padding only once it finishes (ignored while transitioning).
@@ -280,13 +289,22 @@ fun NavMap(
                 MapChip(R.drawable.ic_locate_fixed, "Recenter") { recenter++ }
             }
         }
-        fuelCard?.let { station ->
-            FuelPriceCard(
-                station.title, prices,
-                onGo = { fuelCard = null; onNavigate(station) },
-                onClose = { fuelCard = null },
-                modifier = Modifier.align(Alignment.BottomStart).padding(16.dp),
-            )
+        fuelCard?.let { place ->
+            if (place.subtitle == "SPBU") {
+                FuelPriceCard(
+                    place.title, prices,
+                    onGo = { fuelCard = null; onNavigate(place) },
+                    onClose = { fuelCard = null },
+                    modifier = Modifier.align(Alignment.BottomStart).padding(16.dp),
+                )
+            } else {
+                PlaceCard(
+                    place,
+                    onGo = { fuelCard = null; onNavigate(place) },
+                    onClose = { fuelCard = null },
+                    modifier = Modifier.align(Alignment.BottomStart).padding(16.dp),
+                )
+            }
         }
         // Required attribution for OpenFreeMap / OpenMapTiles / OpenStreetMap. Shown when the map appears, then folded
         // into an (i) after 5 s (OSM's attribution guidelines allow this for apps); tapping (i) shows it again.
@@ -339,6 +357,9 @@ private fun activateCar(context: android.content.Context, m: MapLibreMap, s: Sty
     }.onFailure { Log.w("Map: car position unavailable", it) }
 }
 
+/** Height of the map card's top row (16dp padding + 76dp chips). */
+private const val OVERLAY_TOP_DP = 92
+
 private const val STYLE_DAY = "https://tiles.openfreemap.org/styles/liberty"
 private const val STYLE_NIGHT = "https://tiles.openfreemap.org/styles/fiord"
 private const val ROUTE_SOURCE = "hu-route"
@@ -349,6 +370,26 @@ private const val TILT = 50.0
 private const val SNAP_M = 30.0
 
 /** Prices for the tapped SPBU's brand, with the date they are from. */
+/** A tapped coffee place or jogging track: its name and kind, Go and Close. */
+@Composable
+private fun PlaceCard(place: com.afdalah.headunit.nav.InCardNavigation.Place, onGo: () -> Unit, onClose: () -> Unit, modifier: Modifier) {
+    val c = HuTheme.colors
+    androidx.compose.foundation.layout.Row(
+        modifier.widthIn(max = 600.dp).clip(HuShapes.card).background(c.background.copy(alpha = 0.94f))
+            .border(1.dp, c.glassBorder, HuShapes.card).padding(20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
+            HuText(place.title, HuTheme.type.headline, maxLines = 2)
+            if (place.title != place.subtitle) HuText(place.subtitle, HuTheme.type.callout, color = c.labelSecondary, maxLines = 1)
+        }
+        androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
+            MapChip(com.afdalah.headunit.R.drawable.ic_navigation, "Go", onClick = onGo)
+            MapChip(com.afdalah.headunit.R.drawable.ic_x, "Close", onClick = onClose)
+        }
+    }
+}
+
 @Composable
 private fun FuelPriceCard(name: String, prices: com.afdalah.headunit.data.FuelPrices, onGo: () -> Unit, onClose: () -> Unit, modifier: Modifier) {
     val c = HuTheme.colors

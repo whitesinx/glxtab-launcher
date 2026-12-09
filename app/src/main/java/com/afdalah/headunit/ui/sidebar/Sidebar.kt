@@ -76,28 +76,10 @@ fun Sidebar(mode: Mode, moving: Boolean, speedKmh: Float?, actions: HeadUnitActi
             .padding(vertical = 24.dp, horizontal = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // Three groups, split by hairlines: what's happening (time, status, mode), apps, controls (theme, home).
+        // Three groups, split by hairlines: time and mode, apps, controls (theme, home). Wi-Fi and Bluetooth live
+        // in the bottom bar, GPS in its stats.
         Clock()
-        Spacer(Modifier.height(20.dp))
 
-        // Status: signal, Bluetooth, GPS (sized to fit the 108dp column: 3 × 28 + 2 × 8).
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            val net = status.network
-            when (net.type) {
-                NetworkType.WIFI -> HuIcon(R.drawable.ic_wifi, "Wi-Fi, ${net.wifiLevel} of 4 bars", size = STATUS_ICON,
-                    tint = if (net.wifiLevel <= 1) c.labelSecondary else c.labelPrimary)
-                NetworkType.CELLULAR -> HuIcon(signalIcon(net.cellLevel), "LTE, ${net.cellLevel} of 4 bars", size = STATUS_ICON)
-                NetworkType.NONE -> HuIcon(R.drawable.ic_wifi_off, "No network", size = STATUS_ICON, tint = c.labelSecondary)
-            }
-            val bt = status.bluetooth
-            HuIcon(
-                if (bt.connected.isNotEmpty()) R.drawable.ic_bluetooth_connected else if (bt.enabled) R.drawable.ic_bluetooth else R.drawable.ic_bluetooth_off,
-                if (bt.connected.isNotEmpty()) "Bluetooth connected to ${bt.connected.joinToString()}" else "Bluetooth not connected",
-                size = STATUS_ICON,
-                tint = if (bt.connected.isNotEmpty()) c.labelPrimary else c.labelSecondary,
-            )
-            GpsStatus()
-        }
         if (status.battery.overheating) {
             Spacer(Modifier.height(12.dp))
             Row(
@@ -196,19 +178,6 @@ private fun Clock() {
             SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(Date(now)),
             HuTheme.type.caption, color = HuTheme.colors.labelSecondary, maxLines = 1, textAlign = TextAlign.Center,
         )
-        // Next sunrise or sunset (when the theme turns), e.g. sun icon + "05:31".
-        context.app.autoMode.nextSunTransition()?.let { (sunrise, at) ->
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.semantics(mergeDescendants = true) {
-                    contentDescription = (if (sunrise) "Sunrise " else "Sunset ") + SimpleDateFormat(pattern, Locale.getDefault()).format(Date(at))
-                },
-            ) {
-                HuIcon(if (sunrise) R.drawable.ic_sun else R.drawable.ic_moon, null, size = 20.dp, tint = HuTheme.colors.labelSecondary)
-                HuText(SimpleDateFormat(pattern, Locale.getDefault()).format(Date(at)), HuTheme.type.caption, color = HuTheme.colors.labelSecondary, maxLines = 1)
-            }
-        }
     }
 }
 
@@ -254,27 +223,9 @@ private fun ModePill(mode: Mode, onTap: () -> Unit, onLongPress: () -> Unit) {
     }
 }
 
-private fun signalIcon(level: Int) = when (level) {
-    0 -> R.drawable.ic_signal_zero
-    1 -> R.drawable.ic_signal_low
-    2 -> R.drawable.ic_signal_medium
-    3 -> R.drawable.ic_signal_high
-    else -> R.drawable.ic_signal
-}
 
 private fun appLabel(context: android.content.Context, pkg: String) = runCatching {
     val pm = context.packageManager
     pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
 }.getOrDefault(pkg)
 
-/** GPS: primary label colour with a live satellite fix, grey while searching, red crossed out when location is off or not allowed. */
-@Composable
-private fun GpsStatus() {
-    val c = HuTheme.colors
-    val gps = rememberGps()
-    when (gps.state) {
-        Gps.State.OFF -> HuIcon(R.drawable.ic_locate_off, gps.description, size = STATUS_ICON, tint = c.red)
-        Gps.State.FIX -> HuIcon(R.drawable.ic_locate_fixed, gps.description, size = STATUS_ICON, tint = c.labelPrimary)
-        Gps.State.SEARCHING -> HuIcon(R.drawable.ic_locate_fixed, gps.description, size = STATUS_ICON, tint = c.labelSecondary)
-    }
-}

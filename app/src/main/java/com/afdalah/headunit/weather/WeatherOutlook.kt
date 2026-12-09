@@ -13,8 +13,9 @@ data class WeatherPill(val kind: Kind, val short: String?, val detail: String, v
 }
 
 /**
- * Turns the hourly forecast into the pill: where it is dry, when rain starts ("in 40 min", "at 16:00", within 3 hours);
- * where it rains, when it stops ("until 17:00"); and for a trip, the weather at the destination at arrival.
+ * Turns the hourly forecast into the pill, the weather word first so it never reads as a clock: where it is dry,
+ * when rain starts ("Rain in 40 min", "Rain 16:00", within 3 hours); where it rains, when it stops ("Dry from
+ * 17:00"); and for a trip, the weather at the destination ("Rain at arrival 01:49").
  */
 object WeatherOutlook {
 
@@ -48,6 +49,13 @@ object WeatherOutlook {
         else -> "Cloudy"
     }
 
+    /** The one word the pill leads with for wet weather. */
+    fun word(code: Int): String = when (kind(code)) {
+        WeatherPill.Kind.DRIZZLE -> "Drizzle"
+        WeatherPill.Kind.STORM -> "Storm"
+        else -> "Rain"
+    }
+
     /** Rain worth a warning: a wet code with at least a 50% chance. */
     fun wet(h: ForecastHour) = h.code >= 51 && h.rainChance >= 50
 
@@ -59,16 +67,17 @@ object WeatherOutlook {
         val dayNow = hours.lastOrNull { !it.time.isAfter(now) }?.day ?: true
         if (raining) {
             val dry = hours.firstOrNull { it.time > now && !wet(it) }
-            val short = dry?.let { "until ${it.time.format(HM)}" }
+            val short = dry?.let { "Dry from ${it.time.format(HM)}" } ?: word(currentCode)
             return WeatherPill(kind(currentCode), short, name(currentCode) + (dry?.let { " until ${it.time.format(HM)}" } ?: "") + temp, dayNow)
         }
         val first = ahead.firstOrNull(::wet)
             ?: return WeatherPill(kind(currentCode), null, "${name(currentCode)}, no rain expected next $AHEAD_H h$temp", dayNow)
         val minutes = Duration.between(now, first.time).toMinutes()
+        val w = word(first.code)
         val short = when {
-            minutes <= 10 -> "soon"
-            minutes < 60 -> "in $minutes min"
-            else -> "at ${first.time.format(HM)}"
+            minutes <= 10 -> "$w soon"
+            minutes < 60 -> "$w in $minutes min"
+            else -> "$w ${first.time.format(HM)}"
         }
         val spell = hours.dropWhile { it !== first }.takeWhile(::wet)
         val until = spell.last().time.plusHours(1).format(HM)
@@ -81,6 +90,7 @@ object WeatherOutlook {
         val h = hours.lastOrNull { !it.time.isAfter(arrival) } ?: return null
         val at = arrival.format(HM)
         val rain = if (h.code >= 51) " · ${h.rainChance}%" else ""
-        return WeatherPill(kind(h.code), "at $at", "$place at $at: ${name(h.code)}$rain", h.day)
+        val w = if (h.code >= 51) word(h.code) else "Dry"
+        return WeatherPill(kind(h.code), "$w at arrival $at", "$place at $at: ${name(h.code)}$rain", h.day)
     }
 }

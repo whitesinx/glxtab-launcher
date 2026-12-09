@@ -68,15 +68,11 @@ import com.afdalah.headunit.ui.theme.HuShapes
 import com.afdalah.headunit.ui.theme.HuTheme
 import com.afdalah.headunit.ui.theme.ThemeStyle
 
-/** Parked-only settings. Text input lives only here, and only while parked. */
+/** Settings, open while driving too (the owner's choice). */
 @Composable
 fun SettingsScreen(moving: Boolean, actions: HeadUnitActions) {
     Column(Modifier.fillMaxSize().padding(HuDimens.gutter)) {
         ScreenHeader("Settings") { actions.openScreen(Screen.DASHBOARD) }
-        if (moving) {
-            AvailableWhenParked("Settings can be changed once the car is stopped.", Modifier.fillMaxSize())
-            return@Column
-        }
         SettingsList(actions)
     }
 }

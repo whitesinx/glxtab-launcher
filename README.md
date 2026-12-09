@@ -10,7 +10,7 @@ Head-unit modes are switched on only by Samsung Modes and Routines, deep links, 
 | **Tablet** (default) | One UI Home, untouched | install, every reboot (see boot rule), routine, "Exit to Tablet" |
 | **Drive** | Dashboard: Now Playing + lyrics (left), live map with in-card turn-by-turn (right), trip bar with Ask Gemini; distraction rules | routine, deep link, "Head Unit" icon, auto (moving) |
 | **Night Drive** | Drive with a darker palette, warm accent, 35% brightness | auto at sunset, routine/deep link |
-| **Parked** | Dashboard + App Library, Settings, keyboard, video apps | auto (stopped for 2 min), manual |
+| **Parked** | Dashboard + keyboard, video apps (App Library and Settings work in every mode) | auto (stopped for 2 min), manual |
 | **Standby** | Dim clock, then the screen sleeps | routine (charging stops), auto (power lost) |
 
 ---
@@ -178,7 +178,8 @@ launcher://mode/parked   launcher://mode/standby
 **Head-unit modes**
 - Landscape only, immersive (swipe from an edge to see the system bars), screen kept on.
 - Moving = GPS speed **> 8 km/h**. Stopped = ≤ 8 km/h for 5 s. Parked after 120 s stopped.
-- While moving: App Library, Settings, the mode menu and text input show **"Available when parked"**. Video apps
+- While moving: App Library and Settings stay open (removed lock, at the owner's request); the mode menu and text
+  input elsewhere still show **"Available when parked"**. Video apps
   (YouTube, Netflix, …) stay open to passengers (`videoWhileMoving: false` in config.json locks them again).
   Banners show only icon, sender and short text; tapping dismisses them (it opens the app only when parked).
   The sidebar has no voice button (removed at the owner's request); open Gemini from the App Library when parked.
@@ -192,14 +193,26 @@ launcher://mode/parked   launcher://mode/standby
 - Weather pill (top right of the map card, Open-Meteo hourly forecast, free): an icon plus when rain starts
   ("in 40 min", "at 16:00", within 3 h) or stops ("until 17:00"); during a trip, the weather at the destination at the
   arrival time. Tap for one line of detail ("Light rain 16:00–18:00 · 80% · 31°"). The same pill ends with the air
-  quality (US AQI; orange or red only when it's unhealthy). Sunrise/sunset (whichever is next) is under the date in the sidebar.
-- With nothing playing, Now Playing folds to one row ("Nothing playing" and Open Spotify) and Lyrics gets the space.
+  quality (US AQI; orange or red only when it's unhealthy). The pill leads with the weather word:
+  "Rain in 40 min", "Rain 16:00", "Dry from 17:00", "Rain at arrival 01:49".
+- With nothing playing, Now Playing and Lyrics fold into one strip across the top and the map takes the full width.
+- Bluetooth button (bottom bar, beside Wi-Fi): not connected, tap to connect. The head unit opens Bluetooth settings,
+  turns Bluetooth on if it's off, and taps paired devices, most used first (minutes connected, kept in
+  `bluetooth-history.json`), then One UI's order, up to 3, waiting 10 s for each; then it goes back. Connected: green
+  with the device's name, and the button hides itself after 10 s (it comes back when the device disconnects).
+- The sidebar holds only the clock and date, the mode pill, the battery-heat badge, pinned apps (line icons), the
+  dark/light toggle and Home. Wi-Fi and Bluetooth are in the bottom bar, GPS in its stats.
 - Wi-Fi button (bottom bar, beside App Library). Connected: a green icon with the network's name; tap to open
   Android's Wi-Fi panel and change network. Not connected: tap to join. The head unit opens the Wi-Fi panel, turns
   Wi-Fi on if it's off, and taps the most used network in range (minutes connected, kept in `wifi-history.json` on
   the tablet), then closes the panel once connected. Only networks the tablet has been on before are tapped, so no
   password is needed. Without the accessibility service, or with no known network in range, the panel stays open to
   pick one by hand. The panel lists only the 3 strongest networks.
+- Coffee places (cup icon and name, from street zoom) and jogging tracks (running tracks outlined in teal with a
+  footprints marker, from zoom 14) are on the map, from OpenStreetMap. Tap one for a card with **Go**.
+  All map places share one marker: a small solid disc with a white line symbol (SPBU red, coffee brown, jogging
+  teal, rest area green), labelled beside it in small regular grey text. SPBU labels show the brand over its
+  headline price ("Pertamina" / "Rp10.000") instead of station codes.
 - Map places: real 3D building heights (OpenStreetMap). SPBU are always labelled with the brand's headline price;
   tap one for the full price card, where **Go** starts in-card navigation to that station in one tap (works while driving). There is no free fuel-price feed, so prices live in `config.json` → `fuelPrices`
   (per brand, with `asOf` and `region`): update them around the 1st of each month; the card warns after 35 days.
@@ -239,9 +252,9 @@ launcher://mode/parked   launcher://mode/standby
   tablet's microphone (singer + car speakers), Full HD where possible, saved to **Gallery › Karaoke**
   (`Movies/Karaoke`, named with the date and song). Leaving karaoke stops and saves a recording and turns the camera off.
   Needs the camera and microphone permissions (asked the first time).
-- Sidebar app shortcuts are drawn like the head unit's own buttons: a round grey button with the app's one-colour
-  themed-icon glyph (YouTube, Spotify), or a line icon when the app has none (Netflix: film clapper), or the
-  app's initial. Long-press one to change it.
+- Sidebar app shortcuts are drawn like the head unit's own buttons: a round grey button with a line icon (Netflix:
+  film clapper, YouTube: TV with play, Spotify: music note); other apps get their themed-icon glyph, or their
+  initial. Long-press one to change it.
 - Dark/light: the sun/moon button at the bottom of the sidebar, above Home (dark by default; Night Drive and Standby are always dark).
 - Car Bluetooth (`carBluetoothName`): the app reacts to the car itself, routines are only a backup.
   Connected → screen wakes, Honda welcome, Drive (Night Drive after sunset). Disconnected → Google Maps navigation

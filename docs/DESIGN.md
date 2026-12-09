@@ -7,9 +7,10 @@ Source of truth: `app/src/main/java/com/afdalah/headunit/ui/theme/`.
 |---|---|
 | Glanceable in < 2 s | 3 cards + dock, one primary value per card, ≤ 2 lines per item (`HuText` caps maxLines at 2) |
 | Large touch targets | `HuDimens.minTarget = 76dp`; transport buttons 88–104dp, call buttons 128dp; ≥ 16dp between targets |
-| Persistent sidebar | `Sidebar`, three groups split by hairlines: clock, date, sunrise/sunset, Wi-Fi/BT/GPS (28dp), battery heat, mode pill; pinned apps as round glyph buttons (the app's themed-icon glyph, else a line icon); theme toggle and Home |
+| Persistent sidebar | `Sidebar`, three groups split by hairlines: clock, date, mode pill (battery-heat badge when hot); pinned apps as round line-icon buttons; theme toggle and Home. Wi-Fi/Bluetooth are stadium buttons in the bottom bar |
 | Dark first, high contrast | true-black background, dark by default; sidebar sun/moon toggle for light; high-contrast option |
 | One accent, for the route | `accentColor` in config, per-profile override, swatches in settings; `onAccent` picked by WCAG contrast. The accent marks the route line, the car, the next turn and primary actions only; decorative and status icons use the label colours |
+| Map | the dark map (OpenFreeMap fiord) is shifted to neutral greys to match the chrome; places use one marker (24dp disc, kind colour, white line glyph) with 13sp regular grey labels |
 | Materials | flat translucent panels (the theme style's fill + a hairline border), no sheen or gradient rim |
 | Continuous corners | `ContinuousRoundedShape`: superellipse corners starting at 1.528·r (like `.continuous`) |
 | SF Symbols-style icons | Lucide line icons (2px stroke, round caps) as vector drawables |

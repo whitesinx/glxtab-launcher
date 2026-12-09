@@ -17,6 +17,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
@@ -60,16 +63,27 @@ fun Dashboard(moving: Boolean, speedKmh: Float?, actions: HeadUnitActions) {
         Modifier.fillMaxSize().padding(HuDimens.gutter),
         verticalArrangement = Arrangement.spacedBy(HuDimens.gutter),
     ) {
-        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(HuDimens.gutter)) {
-            Column(Modifier.weight(0.92f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(HuDimens.gutter)) {
-                // Nothing playing: Now Playing folds to one row and Lyrics takes the space.
-                val app = LocalContext.current.app
-                val idle = app.media.nowPlaying.collectAsStateWithLifecycle().value == null &&
-                    app.notificationHub.listenerConnected.collectAsStateWithLifecycle().value
-                NowPlayingCard(moving, actions, if (idle) Modifier.fillMaxWidth() else Modifier.weight(1f).fillMaxWidth())
-                LyricsCard(actions, Modifier.weight(1f).fillMaxWidth())
+        // Nothing playing: Now Playing and Lyrics fold into one strip and the map takes the full width.
+        val app = LocalContext.current.app
+        val idle = app.media.nowPlaying.collectAsStateWithLifecycle().value == null &&
+            app.notificationHub.listenerConnected.collectAsStateWithLifecycle().value
+        if (idle) {
+            Row(
+                Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(HuDimens.gutter),
+            ) {
+                NowPlayingCard(moving, actions, Modifier.weight(1f).fillMaxHeight())
+                LyricsIdle(Modifier.weight(1f).fillMaxHeight())
             }
-            MapCard(moving, actions, Modifier.weight(1.25f).fillMaxHeight())
+            MapCard(moving, actions, Modifier.weight(1f).fillMaxWidth())
+        } else {
+            Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(HuDimens.gutter)) {
+                Column(Modifier.weight(0.92f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(HuDimens.gutter)) {
+                    NowPlayingCard(moving, actions, Modifier.weight(1f).fillMaxWidth())
+                    LyricsCard(actions, Modifier.weight(1f).fillMaxWidth())
+                }
+                MapCard(moving, actions, Modifier.weight(1.25f).fillMaxHeight())
+            }
         }
         TripBar(speedKmh, moving, actions)
     }
@@ -84,6 +98,23 @@ internal fun CardHeader(icon: Int, title: String) {
 }
 
 // ---------------------------------------------------------------- Now Playing
+
+/** The Lyrics card folded to one row while nothing plays (same height as the folded Now Playing). */
+@Composable
+private fun LyricsIdle(modifier: Modifier) {
+    val c = HuTheme.colors
+    GlassPanel(modifier) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = HuDimens.cardPadding).align(Alignment.CenterStart),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            HuIcon(R.drawable.ic_mic_vocal, null, size = HuDimens.iconSmall, tint = c.labelSecondary)
+            HuText("Lyrics appear when music plays", HuTheme.type.headline, color = c.labelSecondary, maxLines = 1)
+        }
+    }
+}
+
 
 @Composable
 private fun NowPlayingCard(moving: Boolean, actions: HeadUnitActions, modifier: Modifier) {
@@ -201,46 +232,52 @@ private fun TripBar(speedKmh: Float?, moving: Boolean, actions: HeadUnitActions)
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            val b = status.battery
-            BarStat(
-                if (b.plugged) R.drawable.ic_battery_charging else R.drawable.ic_battery_medium,
-                "${b.level}%",
-                if (b.plugged) "Charging" else "Battery",
-                tint = if (b.plugged) c.green else c.labelPrimary,
-            )
-            BarDivider()
-            val gps = com.afdalah.headunit.ui.components.rememberGps()
-            BarStat(
-                if (gps.state == com.afdalah.headunit.ui.components.Gps.State.OFF) R.drawable.ic_locate_off else R.drawable.ic_locate_fixed,
-                gps.value,
-                "GPS",
-                tint = when (gps.state) {
-                    com.afdalah.headunit.ui.components.Gps.State.FIX -> c.green
-                    com.afdalah.headunit.ui.components.Gps.State.SEARCHING -> c.orange
-                    com.afdalah.headunit.ui.components.Gps.State.OFF -> c.red
-                },
-            )
-            // While navigating the arrival time needs the room: the tablet's temperature shows then only when it's hot.
-            if (guidance == null || b.overheating) {
-                BarDivider()
-                BarStat(
-                    R.drawable.ic_thermometer,
-                    "${b.tempC.roundToInt()}°C",
-                    if (b.overheating) "Tablet is hot" else "Tablet",
-                    tint = if (b.overheating) c.orange else c.labelPrimary,
-                )
-            }
-            // AQI sits under the map's weather pill, sunrise/sunset under the sidebar's date.
+            // Stats spread across the room left of the buttons, so there is no empty band.
             val g = guidance
-            if (g != null && g.eta.isNotBlank()) {
+            Row(
+                Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceEvenly,
+            ) {
+                val b = status.battery
+                BarStat(
+                    if (b.plugged) R.drawable.ic_battery_charging else R.drawable.ic_battery_medium,
+                    "${b.level}%",
+                    if (b.plugged) "Charging" else "Battery",
+                    tint = if (b.plugged) c.green else c.labelPrimary,
+                )
                 BarDivider()
-                BarStat(R.drawable.ic_clock_3, g.eta, "Arrival", modifier = Modifier.weight(1f))
+                val gps = com.afdalah.headunit.ui.components.rememberGps()
+                BarStat(
+                    if (gps.state == com.afdalah.headunit.ui.components.Gps.State.OFF) R.drawable.ic_locate_off else R.drawable.ic_locate_fixed,
+                    gps.value,
+                    "GPS",
+                    tint = when (gps.state) {
+                        com.afdalah.headunit.ui.components.Gps.State.FIX -> c.green
+                        com.afdalah.headunit.ui.components.Gps.State.SEARCHING -> c.orange
+                        com.afdalah.headunit.ui.components.Gps.State.OFF -> c.red
+                    },
+                )
+                // While navigating the arrival time needs the room: the tablet's temperature shows then only when it's hot.
+                if (guidance == null || b.overheating) {
+                    BarDivider()
+                    BarStat(
+                        R.drawable.ic_thermometer,
+                        "${b.tempC.roundToInt()}°C",
+                        if (b.overheating) "Tablet is hot" else "Tablet",
+                        tint = if (b.overheating) c.orange else c.labelPrimary,
+                    )
+                }
+                // AQI sits under the map's weather pill.
+                if (g != null && g.eta.isNotBlank()) {
+                    BarDivider()
+                    BarStat(R.drawable.ic_clock_3, g.eta, "Arrival")
+                }
+                if (config.obd.enabled) {
+                    BarDivider()
+                    BarStat(R.drawable.ic_gauge, "—", "RPM (phase 2)")
+                }
             }
-            if (config.obd.enabled) {
-                BarDivider()
-                BarStat(R.drawable.ic_gauge, "—", "RPM (phase 2)")
-            }
-            if (g == null || g.eta.isBlank()) Spacer(Modifier.weight(1f))
             // Google Maps navigating, or its window still in the map card: close it from here.
             val mapsOpen by com.afdalah.headunit.system.GoogleMapsWindow.open.collectAsStateWithLifecycle()
             LaunchedEffect(Unit) {
@@ -257,13 +294,14 @@ private fun TripBar(speedKmh: Float?, moving: Boolean, actions: HeadUnitActions)
                     }
                 }
             }
+            BluetoothButton(actions)
             WifiButton(actions)
-            // Always present (locked while moving) so targets never shift position.
+            // App Library and Settings open while driving too (the owner's choice).
             CircleButton(
-                if (moving) R.drawable.ic_lock else R.drawable.ic_layout_grid, "App Library", size = 84.dp,
+                R.drawable.ic_layout_grid, "App Library", size = 84.dp,
             ) { actions.openScreen(Screen.LIBRARY) }
             CircleButton(
-                if (moving) R.drawable.ic_lock else R.drawable.ic_settings, "Settings", size = 84.dp,
+                R.drawable.ic_settings, "Settings", size = 84.dp,
             ) { actions.openScreen(Screen.SETTINGS) }
         }
     }
@@ -306,51 +344,85 @@ private fun BarDivider() {
 @Composable
 private fun WifiButton(actions: HeadUnitActions) {
     val app = LocalContext.current.app
-    val c = HuTheme.colors
     val net = app.status.state.collectAsStateWithLifecycle().value.network
     val busy by com.afdalah.headunit.system.WifiConnector.busy.collectAsStateWithLifecycle()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val connected = net.type == com.afdalah.headunit.sensors.NetworkType.WIFI
-    val name = net.wifiName
-    val label = when {
-        busy -> "Connecting…"
-        connected -> name ?: "Wi-Fi"
-        else -> null
+    ConnectButton(
+        icon = if (connected || busy) R.drawable.ic_wifi else R.drawable.ic_wifi_off,
+        name = if (connected) net.wifiName ?: "Wi-Fi" else null,
+        connected = connected, busy = busy, what = "Wi-Fi",
+    ) {
+        if (connected) com.afdalah.headunit.system.WifiConnector.openPanel(app)
+        else scope.launch {
+            when (com.afdalah.headunit.system.WifiConnector.connect(app)) {
+                com.afdalah.headunit.system.WifiConnector.Outcome.NO_SERVICE ->
+                    actions.showHint("Turn on the head unit's accessibility service to join Wi-Fi automatically")
+                com.afdalah.headunit.system.WifiConnector.Outcome.PICK_BY_HAND -> actions.showHint("No known Wi-Fi in range. Pick a network")
+                com.afdalah.headunit.system.WifiConnector.Outcome.CONNECTED -> Unit
+            }
+        }
     }
+}
+
+/**
+ * Bluetooth: connects the most used paired device (see BluetoothConnector). Connected: green with the device's
+ * name, then the button hides itself after 10 s (it comes back when the device disconnects).
+ */
+@Composable
+private fun BluetoothButton(actions: HeadUnitActions) {
+    val app = LocalContext.current.app
+    val bt = app.status.state.collectAsStateWithLifecycle().value.bluetooth
+    val busy by com.afdalah.headunit.system.BluetoothConnector.busy.collectAsStateWithLifecycle()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val connected = bt.connected.isNotEmpty()
+    var hidden by remember { mutableStateOf(false) }
+    LaunchedEffect(connected) {
+        hidden = false
+        if (connected) { kotlinx.coroutines.delay(10_000); hidden = true }
+    }
+    if (connected && hidden) return
+    ConnectButton(
+        icon = when { connected -> R.drawable.ic_bluetooth_connected; bt.enabled || busy -> R.drawable.ic_bluetooth; else -> R.drawable.ic_bluetooth_off },
+        name = if (connected) bt.connected.first() else null,
+        connected = connected, busy = busy, what = "Bluetooth",
+    ) {
+        if (connected) com.afdalah.headunit.system.BluetoothConnector.openSettings(app)
+        else scope.launch {
+            when (com.afdalah.headunit.system.BluetoothConnector.connect(app)) {
+                com.afdalah.headunit.system.BluetoothConnector.Outcome.NO_SERVICE ->
+                    actions.showHint("Turn on the head unit's accessibility service to connect Bluetooth automatically")
+                com.afdalah.headunit.system.BluetoothConnector.Outcome.PICK_BY_HAND -> actions.showHint("No paired device connected. Pick one")
+                com.afdalah.headunit.system.BluetoothConnector.Outcome.CONNECTED -> Unit
+            }
+        }
+    }
+}
+
+/** A stadium the height of the round buttons: icon, plus the connected name (or "Connecting…") under it. */
+@Composable
+private fun ConnectButton(icon: Int, name: String?, connected: Boolean, busy: Boolean, what: String, onClick: () -> Unit) {
+    val c = HuTheme.colors
+    val label = when { busy -> "Connecting…"; connected -> name; else -> null }
     Column(
         Modifier
             .height(84.dp)
-            .widthIn(min = 84.dp, max = 168.dp)
-            .clip(HuShapes.button)
+            .widthIn(min = 84.dp, max = 176.dp)
+            .clip(HuShapes.pill)
             .background(c.fill)
             .huClickable(
                 label = when {
-                    busy -> "Connecting to Wi-Fi"
-                    connected -> "Wi-Fi connected to ${name ?: "a network"}. Change network"
-                    else -> "Connect to Wi-Fi"
+                    busy -> "Connecting $what"
+                    connected -> "$what connected to ${name ?: "a device"}. Change"
+                    else -> "Connect $what"
                 },
-            ) {
-                if (connected) com.afdalah.headunit.system.WifiConnector.openPanel(app)
-                else scope.launch {
-                    when (com.afdalah.headunit.system.WifiConnector.connect(app)) {
-                        com.afdalah.headunit.system.WifiConnector.Outcome.NO_SERVICE ->
-                            actions.showHint("Turn on the head unit's accessibility service to join Wi-Fi automatically")
-                        com.afdalah.headunit.system.WifiConnector.Outcome.PICK_BY_HAND ->
-                            actions.showHint("No known Wi-Fi in range. Pick a network")
-                        com.afdalah.headunit.system.WifiConnector.Outcome.CONNECTED -> Unit
-                    }
-                }
-            }
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+                onClick = onClick,
+            )
+            .padding(horizontal = if (label != null) 24.dp else 0.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
     ) {
-        HuIcon(
-            if (connected || busy) R.drawable.ic_wifi else R.drawable.ic_wifi_off,
-            null,
-            size = HuDimens.iconSmall,
-            tint = if (connected) c.green else c.labelSecondary,
-        )
+        HuIcon(icon, null, size = HuDimens.iconSmall, tint = if (connected) c.green else c.labelSecondary)
         if (label != null) HuText(label, HuTheme.type.caption, color = if (connected) c.labelPrimary else c.labelSecondary, maxLines = 1)
     }
 }
