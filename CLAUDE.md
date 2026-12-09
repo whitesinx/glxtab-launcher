@@ -1,0 +1,32 @@
+# Head Unit launcher - orientation for Claude Code
+
+A CarPlay-style HOME launcher (Kotlin + Compose) for the owner's Galaxy Tab S7 LTE (SM-T875, Android 13 / One UI 5.1),
+used as a car head unit. Sideload-only; the README is the full manual.
+
+## Source of truth, in order
+1. `README.md` - modes, setup, permissions, routines, debugging.
+2. `docs/ONE_UI_NOTES.md` - One UI quirks; `docs/DESIGN.md` - design tokens.
+No decision log or bug log yet.
+
+## Architecture
+- `MainActivity` is the HOME activity; Tablet mode forwards HOME to One UI Home, head-unit modes show the Compose UI.
+- App launches go through `launchApp` in `ui/HeadUnitRoot.kt`. While Google Maps navigates it sits in the map card as a
+  One UI pop-up (freeform) window (`ui/dashboard/MapCard.kt`); pop-ups stay above fullscreen apps, so apps opened then
+  must be opened as pop-ups too (`SystemActions.openInBounds`).
+
+## Commands
+```
+./gradlew testDebugUnitTest testReleaseUnitTest
+./gradlew assembleRelease
+adb -s <ip:port> install -r app/build/outputs/apk/release/app-release.apk
+```
+**Deploy target**: the existing `com.afdalah.headunit` install on the tablet (install over it with `-r`; release is signed
+with the debug key, so it replaces a debug install too). Never uninstall first: that wipes settings and the default-HOME choice.
+**Before every deploy**: bump `versionCode` and `versionName` in `app/build.gradle.kts`. No in-app changelog.
+**Verify**: `adb shell dumpsys package com.afdalah.headunit | grep version` shows the new version.
+
+**Wireless ADB**: the tablet's IP and ports change; current values live in `debug.properties` (gitignored).
+Pair with `adb pair <ip>:<pair-port> <code>`, then `adb connect <ip>:<adb-port>`.
+
+## Deployed
+- 1.0.1 (versionCode 2), 9 Dec 2026: apps open above the Maps pop-up while navigating (commit 20348e0).
