@@ -34,3 +34,6 @@ Pair with `adb pair <ip>:<pair-port> <code>`, then `adb connect <ip>:<adb-port>`
   tolls and ganjil-genap routing, Google Maps handover and close, top places, GPS status (commits 072d1ab, 2a609f3).
   Accessibility service turned on over adb the same day.
 - 1.0.3 (versionCode 4), 10 Dec 2026: draggable map with Recenter (auto after 12 s while driving).
+- 1.0.4 (versionCode 5), 10 Dec 2026: weather + AQI pill on the map, folding map credits, karaoke camera and
+  recording, Wi-Fi button (joins the most used known network via the accessibility service; the auto-join path was
+  not tested, adb runs over Wi-Fi), regrouped sidebar with glyph shortcuts, Close Maps fix, design polish (commit a396e59).
