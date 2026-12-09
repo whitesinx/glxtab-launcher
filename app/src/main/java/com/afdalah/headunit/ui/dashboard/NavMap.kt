@@ -215,11 +215,14 @@ fun NavMap(
             val p = m!!.projection.toScreenLocation(at)
             val r = 28 * context.resources.displayMetrics.density
             val box = android.graphics.RectF(p.x - r, p.y - r, p.x + r, p.y + r)
-            // SPBU first, then coffee, then jogging tracks (badge or the track itself).
+            // SPBU first, then coffee, jogging tracks (badge or the track itself), then any other place on the map.
             val (hit, kind) = listOf(
                 MapLayers.FUEL to "SPBU", MapLayers.COFFEE to "Coffee",
                 MapLayers.JOG to "Jogging track", "${MapLayers.JOG}-poi" to "Jogging track", MapLayers.JOG_LINE to "Jogging track",
             ).firstNotNullOfOrNull { (layer, kind) -> m.queryRenderedFeatures(box, layer).firstOrNull()?.let { it to kind } }
+                ?: m.queryRenderedFeatures(box, *MapLayers.GENERAL_LAYERS.toTypedArray()).firstOrNull()?.let { f ->
+                    f to MapLayers.kindLabel(if (f.hasNonNullValueForProperty("class")) f.getStringProperty("class") else null)
+                }
                 ?: (null to "")
             val point = hit?.geometry() as? org.maplibre.geojson.Point
             if (hit != null) {

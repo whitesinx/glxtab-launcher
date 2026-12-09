@@ -29,13 +29,25 @@ import org.maplibre.geojson.Point
 
 /**
  * What the map card adds on top of the OpenFreeMap style: real 3D building heights (OpenStreetMap), and, always
- * labelled, SPBU with their brand's headline price, toll-road rest areas, coffee places and jogging tracks.
+ * labelled, SPBU with their brand's headline price, toll-road rest areas, coffee places and jogging tracks; and the
+ * everyday places (hospitals, stations, shops…) in both day and night maps.
  */
 object MapLayers {
 
     const val FUEL = "hu-fuel"
     const val REST = "hu-rest"
     const val COFFEE = "hu-coffee"
+    private const val GENERAL = "hu-places"
+    /** The everyday place layers, for taps. */
+    val GENERAL_LAYERS = listOf("$GENERAL-1", "$GENERAL-7", "$GENERAL-20", "$GENERAL-transit")
+
+    /** "hospital" → "Hospital", "bus" → "Bus stop": the card's second line for an everyday place. */
+    fun kindLabel(cls: String?): String = when (cls) {
+        null, "" -> "Place"
+        "bus" -> "Bus stop"
+        "rail" -> "Station"
+        else -> cls.replace('_', ' ').replaceFirstChar { it.uppercase() }
+    }
     const val JOG = "hu-jog"
     const val JOG_LINE = "hu-jog-line"
     private const val JOG_ICON = "hu-jog-icon"
@@ -121,6 +133,39 @@ object MapLayers {
             *extra,
         )
         val stroke = if (dark) 0xFF2A2C31.toInt() else 0xFFFFFFFF.toInt()
+
+        // Everyday places (hospitals, stations, schools, shops, banks…): the day style's own place layers, which
+        // the night style lacks, redrawn here for both modes in the quiet label style and under the head unit's own
+        // markers. The more important a place (lower rank), the earlier it appears. SPBU, coffee and running are
+        // drawn by the head unit, so they are left out here.
+        listOf("poi_r20", "poi_r7", "poi_r1", "poi_transit").forEach { s.removeLayer(it) }
+        val generalText = if (dark) 0xFFAEB4BE.toInt() else 0xFF5A5A5E.toInt()
+        val icon = Expression.match(get("subclass"), literal("florist"), get("subclass"), literal("furniture"), get("subclass"), get("class"))
+        val ours = Expression.any(
+            eq(get("class"), literal("fuel")), eq(get("class"), literal("cafe")),
+            eq(get("class"), literal("running")), eq(get("subclass"), literal("running")),
+        )
+        val point = Expression.any(eq(Expression.geometryType(), literal("Point")), eq(Expression.geometryType(), literal("MultiPoint")))
+        listOf(Triple(1, 7, 15f), Triple(7, 20, 16f), Triple(20, 1_000, 17f)).forEach { (from, to, zoom) ->
+            s.addLayer(SymbolLayer("$GENERAL-$from", TILES).withSourceLayer("poi").withProperties(
+                PropertyFactory.iconImage(icon),
+                PropertyFactory.iconSize(0.9f),
+                PropertyFactory.textField(coalesce(get("name"), literal(""))),
+                *label(PropertyFactory.textColor(generalText), PropertyFactory.textSize(12f)),
+            ).apply {
+                minZoom = zoom
+                setFilter(Expression.all(point, Expression.gte(get("rank"), literal(from)), Expression.lt(get("rank"), literal(to)), Expression.not(ours)))
+            })
+        }
+        s.addLayer(SymbolLayer("$GENERAL-transit", TILES).withSourceLayer("poi").withProperties(
+            PropertyFactory.iconImage(Expression.toString(get("class"))),
+            PropertyFactory.iconSize(0.8f),
+            PropertyFactory.textField(coalesce(get("name"), literal(""))),
+            *label(PropertyFactory.textColor(generalText), PropertyFactory.textSize(12f)),
+        ).apply {
+            minZoom = 13f
+            setFilter(Expression.any(eq(get("class"), literal("airport")), eq(get("class"), literal("bus")), eq(get("class"), literal("rail"))))
+        })
 
         // SPBU: brand over its headline price ("Pertamina" / "Rp10.000"); station codes in names are left out.
         val hay = concat(literal(" "), downcase(coalesce(get("name"), literal(""))), literal(" "))

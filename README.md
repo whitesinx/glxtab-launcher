@@ -210,6 +210,10 @@ launcher://mode/parked   launcher://mode/standby
   pick one by hand. The panel lists only the 3 strongest networks.
 - Coffee places (cup icon and name, from street zoom) and jogging tracks (running tracks outlined in teal with a
   footprints marker, from zoom 14) are on the map, from OpenStreetMap. Tap one for a card with **Go**.
+  Everyday places (hospitals, stations, bus stops, schools, shops, banks…) show in both light and dark maps: the
+  night style has none of its own, so the head unit draws the day style's place layers in both, most important first
+  (zoom 15, 16, 17; transit from 13), with small grey labels.
+  Tap any place on the map (SPBU, coffee, jogging, hospital, station, shop…) for a card with **Go**.
   All map places share one marker: a small solid disc with a white line symbol (SPBU red, coffee brown, jogging
   teal, rest area green), labelled beside it in small regular grey text. SPBU labels show the brand over its
   headline price ("Pertamina" / "Rp10.000") instead of station codes.
