@@ -130,8 +130,12 @@ fun HeadUnitRoot(
             launchApp = { pkg ->
                 if (app.driving.state.value.isMoving && app.apps.isVideo(pkg)) {
                     hint = "Video apps are available when parked"
-                } else if (app.apps.isVideo(pkg) && contentBounds[0]?.let { SystemActions.openInBounds(context, pkg, it) } == true) {
-                    // Like karaoke: the video fills the area beside the sidebar, which stays usable.
+                } else if ((app.apps.isVideo(pkg) || mapsWindowShown(app)) &&
+                    contentBounds[0]?.let { SystemActions.openInBounds(context, pkg, it) } == true
+                ) {
+                    // Like karaoke: the app fills the area beside the sidebar, which stays usable. While Maps sits in
+                    // the map card as a pop-up, every app opens this way: One UI keeps pop-ups above fullscreen apps,
+                    // so a fullscreen launch would land behind Maps and look like the tap did nothing.
                     videoWindowOpen[0] = true
                     app.modeManager.pushRecent(pkg)
                 } else if (app.apps.launch(pkg)) {
@@ -279,3 +283,7 @@ val CORE_PERMISSIONS = arrayOf(
     Manifest.permission.BLUETOOTH_CONNECT,
     Manifest.permission.POST_NOTIFICATIONS,
 )
+
+/** Google Maps is navigating inside the map card as a pop-up window (see MapCard). */
+private fun mapsWindowShown(app: com.afdalah.headunit.HeadUnitApp): Boolean =
+    app.notificationHub.guidance.value != null && app.configRepository.config.value.navigation.mapsInCard
