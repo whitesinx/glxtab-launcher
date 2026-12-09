@@ -28,6 +28,8 @@ data class HeadUnitConfig(
     ),
     val profiles: Profiles = Profiles(),
     val welcome: WelcomeConfig = WelcomeConfig(),
+    /** Fuel prices shown on SPBU in the map card. No free price API exists: update monthly (prices change on the 1st). */
+    val fuelPrices: FuelPrices = FuelPrices(),
     val obd: ObdConfig = ObdConfig(),
 )
 
@@ -39,6 +41,37 @@ data class NavigationConfig(
     val work: Destination = Destination("Work", "[WORK_ADDRESS]"),
     /** While Google Maps navigates, show it as a window over the dashboard's map card. */
     val mapsInCard: Boolean = true,
+    /**
+     * Navigate inside the map card (free: OpenStreetMap routes from the public Valhalla server, no live traffic).
+     * Off: Where to?, Home and Work open Google Maps or Waze as before.
+     */
+    val inCard: Boolean = true,
+    /** Spoken prompts for in-card navigation. */
+    val voice: Boolean = true,
+)
+
+@Serializable
+data class FuelPrice(val product: String, val rupiah: Int)
+
+/** Per-brand fuel prices; brands are matched case-insensitively against the station's map name. */
+@Serializable
+data class FuelPrices(
+    /** ISO date the prices took effect, e.g. "2026-12-01". */
+    val asOf: String = "2026-12-01",
+    val region: String = "DKI Jakarta",
+    val brands: Map<String, List<FuelPrice>> = DEFAULT_FUEL_PRICES,
+)
+
+/** December 2026, DKI Jakarta (operators' published price lists, as reported 1–6 Dec 2026). */
+val DEFAULT_FUEL_PRICES: Map<String, List<FuelPrice>> = linkedMapOf(
+    "pertamina" to listOf(
+        FuelPrice("Pertalite", 10_000), FuelPrice("Pertamax", 15_950), FuelPrice("Pertamax Green 95", 19_150),
+        FuelPrice("Pertamax Turbo", 19_600), FuelPrice("Biosolar", 6_800), FuelPrice("Dexlite", 23_700),
+        FuelPrice("Pertamina Dex", 25_200),
+    ),
+    "shell" to listOf(FuelPrice("V-Power Nitro+", 19_600), FuelPrice("V-Power Diesel", 25_420)),
+    "bp" to listOf(FuelPrice("BP 92", 16_130), FuelPrice("BP Ultimate", 19_330), FuelPrice("BP Ultimate Diesel", 25_420)),
+    "vivo" to listOf(FuelPrice("Revvo 92", 16_130), FuelPrice("Revvo 95", 19_330), FuelPrice("Diesel Primus", 25_420)),
 )
 
 @Serializable

@@ -177,7 +177,7 @@ private fun KaraokeContent(actions: HeadUnitActions, opaque: Boolean) {
     val app = LocalContext.current.app
     val lyrics by app.lyrics.lyrics.collectAsStateWithLifecycle()
     val np by app.media.nowPlaying.collectAsStateWithLifecycle()
-    val guidance by app.notificationHub.guidance.collectAsStateWithLifecycle()
+    val guidance by app.guidance.collectAsStateWithLifecycle()
     val c = HuTheme.colors
     val reduceMotion = HuTheme.reduceMotion
 

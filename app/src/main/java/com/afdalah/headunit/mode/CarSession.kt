@@ -50,6 +50,7 @@ class CarSession(private val app: HeadUnitApp) {
             mm.setFarewell(true)
             // End the trip in Google Maps too (its "Exit navigation" button), then close it once it's hidden.
             val started = System.currentTimeMillis()
+            app.inCardNav.stop()
             val wasNavigating = app.notificationHub.exitNavigation()
             if (wasNavigating) closeMapsWindow()
             SystemActions.showDashboard(app)

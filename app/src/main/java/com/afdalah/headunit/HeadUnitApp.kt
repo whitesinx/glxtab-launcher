@@ -25,7 +25,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import com.afdalah.headunit.nav.InCardNavigation
+import com.afdalah.headunit.notifications.NavGuidance
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -49,6 +55,11 @@ class HeadUnitApp : Application() {
     lateinit var autoMode: AutoModeController private set
     lateinit var carSession: CarSession private set
     lateinit var weather: WeatherRepository private set
+    lateinit var inCardNav: InCardNavigation private set
+    lateinit var restAreas: com.afdalah.headunit.nav.RestAreas private set
+
+    /** Current trip for the trip bar and karaoke: in-card navigation first, else Google Maps' notification. */
+    lateinit var guidance: StateFlow<NavGuidance?> private set
 
     override fun onCreate() {
         super.onCreate()
@@ -66,6 +77,11 @@ class HeadUnitApp : Application() {
         autoMode = AutoModeController(modeManager, driving, status, configRepository)
         carSession = CarSession(this)
         weather = WeatherRepository(driving.location, scope)
+        inCardNav = InCardNavigation(this)
+        restAreas = com.afdalah.headunit.nav.RestAreas(this, scope)
+        guidance = combine(inCardNav.trip, notificationHub.guidance) { trip, maps ->
+            trip?.guidance ?: maps
+        }.stateIn(scope, SharingStarted.Eagerly, null)
 
         scope.launch {
             var wasActive: Boolean? = null
@@ -77,7 +93,10 @@ class HeadUnitApp : Application() {
                 wasActive = active
                 // Only on an actual head unit -> Tablet switch, never at process start. Cancelled if the
                 // head unit comes straight back (collectLatest).
-                if (leaving) AppCloser.closeAll(this@HeadUnitApp)
+                if (leaving) {
+                    inCardNav.stop()
+                    AppCloser.closeAll(this@HeadUnitApp)
+                }
             }
         }
         // Navigation just started in Google Maps (full screen): come back to the dashboard, where the
@@ -94,12 +113,8 @@ class HeadUnitApp : Application() {
                 wasNavigating = navigating
             }
         }
-        // osmdroid: identify ourselves to the OSM tile servers and keep the tile cache in app storage.
-        org.osmdroid.config.Configuration.getInstance().apply {
-            userAgentValue = "$packageName/${BuildConfig.VERSION_NAME}"
-            osmdroidBasePath = filesDir.resolve("osmdroid")
-            osmdroidTileCache = cacheDir.resolve("osm-tiles")
-        }
+        // MapLibre (map card): free OpenFreeMap vector tiles, no key.
+        org.maplibre.android.MapLibre.getInstance(this)
         DebugHooks.install(this)
         BootRestore.tryRestore(this, "process-start")
     }

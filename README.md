@@ -8,7 +8,7 @@ Head-unit modes are switched on only by Samsung Modes and Routines, deep links, 
 | Mode | What you see | Activated by |
 |---|---|---|
 | **Tablet** (default) | One UI Home, untouched | install, every reboot (see boot rule), routine, "Exit to Tablet" |
-| **Drive** | Dashboard: Now Playing + lyrics (left), live map with Google Maps turn-by-turn (right), trip bar with Ask Gemini; distraction rules | routine, deep link, "Head Unit" icon, auto (moving) |
+| **Drive** | Dashboard: Now Playing + lyrics (left), live map with in-card turn-by-turn (right), trip bar with Ask Gemini; distraction rules | routine, deep link, "Head Unit" icon, auto (moving) |
 | **Night Drive** | Drive with a darker palette, warm accent, 35% brightness | auto at sunset, routine/deep link |
 | **Parked** | Dashboard + App Library, Settings, keyboard, video apps | auto (stopped for 2 min), manual |
 | **Standby** | Dim clock, then the screen sleeps | routine (charging stops), auto (power lost) |
@@ -182,8 +182,22 @@ launcher://mode/parked   launcher://mode/standby
   Banners show only icon, sender and short text; tapping dismisses them (it opens the app only when parked).
   The voice button (bottom of the sidebar) and **Ask Gemini** (trip bar) are always available; both open the Gemini app
   (Android has no public way to start Gemini listening, so tap its mic or Live button). Gemini can change a Google Maps route.
-- Map: OpenStreetMap tiles (osmdroid), dark-styled in dark mode, always centered on the car. Tap it to open Google Maps.
-  While Google Maps navigates, the real Google Maps is shown as a window placed exactly over the map card
+- Map: MapLibre with free OpenFreeMap vector tiles (Liberty by day, Fiord at night; no key). It moves like a car
+  navigation map: the car arrow glides between GPS fixes; driving, the map turns to the direction of travel; during a
+  trip it tilts 50° with the car low on the card, snaps the arrow onto the route and zooms out with speed. Parked with
+  no trip it is flat and north-up.
+- Map places: real 3D building heights (OpenStreetMap). SPBU are always labelled with the brand's headline price;
+  tap one for the full price card. There is no free fuel-price feed, so prices live in `config.json` → `fuelPrices`
+  (per brand, with `asOf` and `region`): update them around the 1st of each month; the card warns after 35 days.
+  Toll-road rest areas come from the public Overpass API (once per 15 km driven) and are kept on the tablet.
+- In-card navigation (free, no account or key): **Where to?** (parked only) searches with the platform geocoder;
+  picking a result, or tapping Home/Work, routes with the public FOSSGIS Valhalla server (OpenStreetMap data,
+  max 1 request/second, **no live traffic**). The route, next turn, ETA and an End button stay inside the card;
+  spoken prompts (English, platform text-to-speech) lower the music while they play. It reroutes after a few
+  fixes more than 50 m off the route and ends on arrival, car disconnect or leaving the head unit.
+  `navigation.inCard: false` restores the old behaviour (open Google Maps/Waze); `navigation.voice: false` mutes it.
+- Google Maps navigation started elsewhere (e.g. by Gemini): the real Google Maps is shown as a window placed exactly
+  over the map card. While Google Maps navigates, the real Google Maps is shown as a window placed exactly over the map card
   (One UI freeform window, opened with launch bounds; re-placed when you return to the dashboard). Starting
   navigation in full-screen Maps returns to the dashboard automatically (needs "display over other apps":
   `adb shell appops set com.afdalah.headunit SYSTEM_ALERT_WINDOW allow`). Its ETA also

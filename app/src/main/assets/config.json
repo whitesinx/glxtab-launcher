@@ -4,6 +4,8 @@
   "accentColor": "#0A84FF",
   "navigation": {
     "preferredApp": "google_maps",
+    "inCard": true,
+    "voice": true,
     "home": {
       "label": "Home",
       "address": "[HOME_ADDRESS]"
@@ -102,5 +104,34 @@
   "obd": {
     "enabled": false,
     "adapterName": "OBDII"
+  },
+  "fuelPrices": {
+    "asOf": "2026-12-01",
+    "region": "DKI Jakarta",
+    "brands": {
+      "pertamina": [
+        { "product": "Pertalite", "rupiah": 10000 },
+        { "product": "Pertamax", "rupiah": 15950 },
+        { "product": "Pertamax Green 95", "rupiah": 19150 },
+        { "product": "Pertamax Turbo", "rupiah": 19600 },
+        { "product": "Biosolar", "rupiah": 6800 },
+        { "product": "Dexlite", "rupiah": 23700 },
+        { "product": "Pertamina Dex", "rupiah": 25200 }
+      ],
+      "shell": [
+        { "product": "V-Power Nitro+", "rupiah": 19600 },
+        { "product": "V-Power Diesel", "rupiah": 25420 }
+      ],
+      "bp": [
+        { "product": "BP 92", "rupiah": 16130 },
+        { "product": "BP Ultimate", "rupiah": 19330 },
+        { "product": "BP Ultimate Diesel", "rupiah": 25420 }
+      ],
+      "vivo": [
+        { "product": "Revvo 92", "rupiah": 16130 },
+        { "product": "Revvo 95", "rupiah": 19330 },
+        { "product": "Diesel Primus", "rupiah": 25420 }
+      ]
+    }
   }
 }

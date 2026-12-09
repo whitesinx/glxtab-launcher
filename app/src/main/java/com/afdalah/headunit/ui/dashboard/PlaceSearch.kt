@@ -1,0 +1,112 @@
+package com.afdalah.headunit.ui.dashboard
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import com.afdalah.headunit.R
+import com.afdalah.headunit.app
+import com.afdalah.headunit.nav.InCardNavigation.Place
+import com.afdalah.headunit.ui.components.HuIcon
+import com.afdalah.headunit.ui.components.HuText
+import com.afdalah.headunit.ui.components.huClickable
+import com.afdalah.headunit.ui.theme.HuDimens
+import com.afdalah.headunit.ui.theme.HuShapes
+import com.afdalah.headunit.ui.theme.HuTheme
+import kotlinx.coroutines.launch
+
+/** Parked-only search over the map card: type a place or address, pick a result to navigate there. */
+@Composable
+fun PlaceSearch(busy: Boolean, onPick: (Place) -> Unit, onClose: () -> Unit) {
+    val app = LocalContext.current.app
+    val c = HuTheme.colors
+    val scope = rememberCoroutineScope()
+    var query by remember { mutableStateOf("") }
+    var results by remember { mutableStateOf<List<Place>?>(null) }
+    var searching by remember { mutableStateOf(false) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    val run: () -> Unit = {
+        if (query.isNotBlank() && !searching) {
+            searching = true
+            scope.launch { results = app.inCardNav.search(query.trim()); searching = false }
+        }
+    }
+
+    Column(
+        Modifier.fillMaxSize().background(c.background.copy(alpha = 0.94f)).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            BasicTextField(
+                value = query,
+                onValueChange = { query = it },
+                singleLine = true,
+                textStyle = HuTheme.type.headline.copy(color = c.labelPrimary),
+                cursorBrush = SolidColor(c.accent),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { run() }),
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = HuDimens.minTarget)
+                    .clip(HuShapes.button)
+                    .background(c.fill)
+                    .focusRequester(focus)
+                    .semantics { contentDescription = "Search for a place or address" }
+                    .padding(horizontal = 20.dp, vertical = 22.dp),
+            )
+            MapChip(R.drawable.ic_x, "Close", onClick = onClose)
+        }
+        val r = results
+        when {
+            busy -> HuText("Finding route…", HuTheme.type.body, color = c.labelSecondary)
+            searching -> HuText("Searching…", HuTheme.type.body, color = c.labelSecondary)
+            r == null -> HuText("Type a place or address, then Search", HuTheme.type.body, color = c.labelSecondary)
+            r.isEmpty() -> HuText("Nothing found. Try adding the area, e.g. \"Grand Indonesia, Jakarta\"", HuTheme.type.body, color = c.labelSecondary)
+            else -> r.forEach { place ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = HuDimens.minTarget)
+                        .clip(HuShapes.button)
+                        .background(c.fill)
+                        .huClickable(label = "Navigate to ${place.title}") { onPick(place) }
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    HuIcon(R.drawable.ic_map_pin, null, size = HuDimens.iconSmall, tint = c.accent)
+                    Column(Modifier.weight(1f)) {
+                        HuText(place.title, HuTheme.type.headline, maxLines = 1)
+                        if (place.subtitle != place.title) HuText(place.subtitle, HuTheme.type.callout, color = c.labelSecondary, maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+}

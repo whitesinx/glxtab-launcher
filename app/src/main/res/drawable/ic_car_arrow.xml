@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Map card car marker during driving: a navigation arrow pointing up (the map turns to the direction of travel). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="64dp" android:height="64dp"
+    android:viewportWidth="48" android:viewportHeight="48">
+    <path android:pathData="M24,4 L41,42 L24,33 L7,42 Z"
+        android:fillColor="#FF1A73E8" android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="3" android:strokeLineJoin="round" />
+</vector>

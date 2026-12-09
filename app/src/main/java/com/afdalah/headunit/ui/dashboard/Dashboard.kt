@@ -161,7 +161,7 @@ private fun TripBar(speedKmh: Float?, moving: Boolean, actions: HeadUnitActions)
     val context = LocalContext.current
     val app = context.app
     val status by app.status.state.collectAsStateWithLifecycle()
-    val guidance by app.notificationHub.guidance.collectAsStateWithLifecycle()
+    val guidance by app.guidance.collectAsStateWithLifecycle()
     val config by app.configRepository.config.collectAsStateWithLifecycle()
     val c = HuTheme.colors
     GlassPanel(Modifier.fillMaxWidth().height(116.dp), shape = HuShapes.panel) {
