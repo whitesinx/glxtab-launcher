@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import com.afdalah.headunit.R
+import org.maplibre.android.location.OnCameraTrackingChangedListener
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -21,8 +23,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
@@ -71,6 +71,7 @@ fun NavMap(guiding: Boolean, moving: Boolean, onTap: () -> Unit, modifier: Modif
     val restPlaces by app.restAreas.places.collectAsStateWithLifecycle()
     /** SPBU the driver tapped: its name, for the price card. */
     var fuelCard by remember { mutableStateOf<String?>(null) }
+    val onTapState = androidx.compose.runtime.rememberUpdatedState(onTap)
     LaunchedEffect(fuelCard) { if (fuelCard != null) { kotlinx.coroutines.delay(15_000); fuelCard = null } }
     val speedKmh = app.driving.location.collectAsStateWithLifecycle().value?.let { it.speed * 3.6f } ?: 0f
 
@@ -97,7 +98,9 @@ fun NavMap(guiding: Boolean, moving: Boolean, onTap: () -> Unit, modifier: Modif
         lifecycle.addObserver(observer)
         view.getMapAsync { m ->
             m.uiSettings.apply {
-                setAllGesturesEnabled(false)
+                // Drag, pinch and rotate move the map off the car; Recenter (or 12 s idle while driving) brings it back.
+                setAllGesturesEnabled(true)
+                isTiltGesturesEnabled = false
                 isCompassEnabled = false
                 isLogoEnabled = false
                 isAttributionEnabled = false // Shown as text below.
@@ -182,7 +185,45 @@ fun NavMap(guiding: Boolean, moving: Boolean, onTap: () -> Unit, modifier: Modif
         else -> 15.4
     }
     val hasFix = app.driving.location.collectAsStateWithLifecycle().value != null
-    LaunchedEffect(style, guiding, moving, height, hasFix) {
+    // Moved by hand: the camera stops following the car until Recenter.
+    var free by remember { mutableStateOf(false) }
+    var recenter by remember { mutableStateOf(0) }
+    var lastGesture by remember { mutableStateOf(0L) }
+    DisposableEffect(map, style) {
+        val m = map
+        val lc = m?.locationComponent?.takeIf { style != null && it.isLocationComponentActivated }
+        val tracking = object : OnCameraTrackingChangedListener {
+            override fun onCameraTrackingDismissed() { free = true }
+            override fun onCameraTrackingChanged(currentMode: Int) { if (currentMode != CameraMode.NONE) free = false }
+        }
+        val moveStarted = MapLibreMap.OnCameraMoveStartedListener { reason ->
+            if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) lastGesture = System.currentTimeMillis()
+        }
+        // Taps: an SPBU shows its prices, anywhere else does the card's action (search, or Google Maps).
+        val click = MapLibreMap.OnMapClickListener { at ->
+            val p = m!!.projection.toScreenLocation(at)
+            val r = 28 * context.resources.displayMetrics.density
+            val hit = m.queryRenderedFeatures(android.graphics.RectF(p.x - r, p.y - r, p.x + r, p.y + r), MapLayers.FUEL).firstOrNull()
+            if (hit != null) fuelCard = hit.getStringProperty("name") ?: "SPBU" else onTapState.value()
+            true
+        }
+        lc?.addOnCameraTrackingChangedListener(tracking)
+        m?.addOnCameraMoveStartedListener(moveStarted)
+        m?.addOnMapClickListener(click)
+        onDispose {
+            lc?.removeOnCameraTrackingChangedListener(tracking)
+            m?.removeOnCameraMoveStartedListener(moveStarted)
+            m?.removeOnMapClickListener(click)
+        }
+    }
+    // While driving, a moved map goes back to the car after 12 s untouched.
+    LaunchedEffect(free, lastGesture, guiding, moving) {
+        if (free && (guiding || moving)) {
+            kotlinx.coroutines.delay(12_000)
+            recenter++
+        }
+    }
+    LaunchedEffect(style, guiding, moving, height, hasFix, recenter) {
         val m = map ?: return@LaunchedEffect
         if (style == null || !hasFix) return@LaunchedEffect
         val lc = m.locationComponent
@@ -215,15 +256,11 @@ fun NavMap(guiding: Boolean, moving: Boolean, onTap: () -> Unit, modifier: Modif
 
     Box(modifier.onSizeChanged { if (it.height > 0) height = it.height }) {
         AndroidView(factory = { view }, modifier = Modifier.fillMaxSize())
-        // The map takes no gestures; a tap on an SPBU shows its prices, anywhere else does the card's action.
-        Box(Modifier.fillMaxSize().pointerInput(Unit) {
-            detectTapGestures { at ->
-                val m = map
-                val r = 28.dp.toPx()
-                val hit = m?.queryRenderedFeatures(android.graphics.RectF(at.x - r, at.y - r, at.x + r, at.y + r), MapLayers.FUEL)?.firstOrNull()
-                if (hit != null) fuelCard = hit.getStringProperty("name") ?: "SPBU" else onTap()
+        if (free && hasFix) {
+            Box(Modifier.align(Alignment.CenterEnd).padding(16.dp)) {
+                MapChip(R.drawable.ic_locate_fixed, "Recenter") { recenter++ }
             }
-        })
+        }
         fuelCard?.let { name ->
             FuelPriceCard(name, prices, onClose = { fuelCard = null }, modifier = Modifier.align(Alignment.BottomStart).padding(16.dp))
         }

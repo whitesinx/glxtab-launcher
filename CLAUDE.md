@@ -33,3 +33,4 @@ Pair with `adb pair <ip>:<pair-port> <code>`, then `adb connect <ip>:<adb-port>`
 - 1.0.2 (versionCode 3), 10 Dec 2026: in-card navigation on a MapLibre map (3D buildings, SPBU prices, rest areas),
   tolls and ganjil-genap routing, Google Maps handover and close, top places, GPS status (commits 072d1ab, 2a609f3).
   Accessibility service turned on over adb the same day.
+- 1.0.3 (versionCode 4), 10 Dec 2026: draggable map with Recenter (auto after 12 s while driving).

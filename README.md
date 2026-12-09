@@ -185,7 +185,8 @@ launcher://mode/parked   launcher://mode/standby
 - Map: MapLibre with free OpenFreeMap vector tiles (Liberty by day, Fiord at night; no key). It moves like a car
   navigation map: the car arrow glides between GPS fixes; driving, the map turns to the direction of travel; during a
   trip it tilts 50° with the car low on the card, snaps the arrow onto the route and zooms out with speed. Parked with
-  no trip it is flat and north-up.
+  no trip it is flat and north-up. Drag, pinch or rotate to look around: the map stops following the car and shows
+  **Recenter**; while driving it goes back to the car by itself after 12 s untouched. A tap still opens Where to?.
 - Map places: real 3D building heights (OpenStreetMap). SPBU are always labelled with the brand's headline price;
   tap one for the full price card. There is no free fuel-price feed, so prices live in `config.json` → `fuelPrices`
   (per brand, with `asOf` and `region`): update them around the 1st of each month; the card warns after 35 days.
