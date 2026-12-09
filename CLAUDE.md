@@ -40,3 +40,5 @@ Pair with `adb pair <ip>:<pair-port> <code>`, then `adb connect <ip>:<adb-port>`
 - 1.0.5 (versionCode 6), 10 Dec 2026: coffee places and jogging tracks with Go, one simple marker style, neutral
   dark map, Bluetooth button (auto-connect not tested on the device), sidebar trimmed, idle layout with full-width
   map, weather-first pill wording, App Library and Settings unlocked while driving (commit f3e3c2c).
+- 1.0.6 (versionCode 7), 10 Dec 2026: everyday places (hospitals, stations, shops…) on the dark map too, Go from
+  any place on the map.
