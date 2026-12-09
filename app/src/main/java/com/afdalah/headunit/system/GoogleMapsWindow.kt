@@ -21,6 +21,14 @@ object GoogleMapsWindow {
 
     fun opened() { _open.value = true }
 
+    /**
+     * Whether a Maps window is on screen, from the accessibility service (falls back to what the head unit
+     * remembers). Polled by the trip bar's close button.
+     */
+    fun refresh() {
+        LockScreenService.isShowing(SystemActions.GOOGLE_MAPS)?.let { _open.value = it }
+    }
+
     /** Ends Maps navigation and closes its window. False when the window couldn't be closed (accessibility off). */
     suspend fun close(app: HeadUnitApp): Boolean {
         if (app.notificationHub.exitNavigation()) {
@@ -34,14 +42,30 @@ object GoogleMapsWindow {
         return closed
     }
 
-    /** Focus Maps, then BACK out of route preview and the app. */
+    /**
+     * Focus Maps, then BACK one screen at a time (navigation, route preview, directions, search, Explore…) until
+     * Maps no longer has focus: how many screens Maps has open differs. At most [MAX_BACKS] presses.
+     */
     suspend fun closeWindow(app: HeadUnitApp): Boolean {
         if (!LockScreenService.isEnabled || !SystemActions.openMaps(app)) return false
-        delay(700)
-        repeat(3) {
+        // Wait for Maps to take focus (it may be minimised or behind).
+        for (i in 0 until 10) {
+            if (LockScreenService.focusedPackage() == SystemActions.GOOGLE_MAPS) break
+            delay(150)
+        }
+        delay(300)
+        var presses = 0
+        while (presses < MAX_BACKS) {
+            val focused = LockScreenService.focusedPackage()
+            if (focused != null && focused != SystemActions.GOOGLE_MAPS) break
             LockScreenService.back()
+            presses++
             delay(450)
         }
-        return true
+        val gone = LockScreenService.focusedPackage() != SystemActions.GOOGLE_MAPS
+        Log.i("Google Maps: $presses BACK presses, ${if (gone) "closed" else "still open"}")
+        return gone
     }
+
+    private const val MAX_BACKS = 8
 }

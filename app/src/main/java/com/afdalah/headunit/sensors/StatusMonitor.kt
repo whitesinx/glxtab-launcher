@@ -35,7 +35,8 @@ data class BatteryStatus(val level: Int = 100, val tempC: Float = 25f, val plugg
 }
 
 enum class NetworkType { NONE, WIFI, CELLULAR }
-data class NetworkStatus(val type: NetworkType = NetworkType.NONE, val wifiLevel: Int = 0, val cellLevel: Int = 0)
+/** [wifiName]: the connected Wi-Fi network's name (needs location permission), null when not on Wi-Fi. */
+data class NetworkStatus(val type: NetworkType = NetworkType.NONE, val wifiLevel: Int = 0, val cellLevel: Int = 0, val wifiName: String? = null)
 data class BluetoothStatus(val enabled: Boolean = false, val connected: Set<String> = emptySet())
 
 data class StatusState(
@@ -91,11 +92,15 @@ class StatusMonitor(private val context: Context) {
                 if (rssi == NetworkCapabilities.SIGNAL_STRENGTH_UNSPECIFIED) 3
                 else (wifi.calculateSignalLevel(rssi) * 4 / wifi.maxSignalLevel.coerceAtLeast(1)).coerceIn(0, 4)
             } else 0
-            _state.update { it.copy(network = it.network.copy(type = type, wifiLevel = wifiLevel)) }
+            @Suppress("DEPRECATION")
+            val ssid = if (type == NetworkType.WIFI) {
+                runCatching { wifi.connectionInfo?.ssid }.getOrNull()?.trim('"')?.takeUnless { it.isBlank() || it == "<unknown ssid>" }
+            } else null
+            _state.update { it.copy(network = it.network.copy(type = type, wifiLevel = wifiLevel, wifiName = ssid)) }
         }
 
         override fun onLost(network: Network) {
-            _state.update { it.copy(network = it.network.copy(type = NetworkType.NONE)) }
+            _state.update { it.copy(network = it.network.copy(type = NetworkType.NONE, wifiName = null)) }
         }
     }
 

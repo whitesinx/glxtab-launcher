@@ -83,7 +83,7 @@ fun PlaceSearch(busy: Boolean, onPick: (Place) -> Unit, onClose: () -> Unit) {
                     .background(c.fill)
                     .focusRequester(focus)
                     .semantics { contentDescription = "Search for a place or address" }
-                    .padding(horizontal = 20.dp, vertical = 22.dp),
+                    .padding(horizontal = 20.dp, vertical = 24.dp),
             )
             MapChip(R.drawable.ic_x, "Close", onClick = onClose)
         }
@@ -106,7 +106,7 @@ fun PlaceSearch(busy: Boolean, onPick: (Place) -> Unit, onClose: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    HuIcon(R.drawable.ic_map_pin, null, size = HuDimens.iconSmall, tint = c.accent)
+                    HuIcon(R.drawable.ic_map_pin, null, size = HuDimens.iconSmall, tint = c.labelSecondary)
                     Column(Modifier.weight(1f)) {
                         HuText(place.title, HuTheme.type.headline, maxLines = 1)
                         if (place.subtitle != place.title) HuText(place.subtitle, HuTheme.type.callout, color = c.labelSecondary, maxLines = 1)
@@ -137,7 +137,7 @@ private fun TopPlaces(top: List<PlaceHistory.Entry>, onPick: (Place) -> Unit, on
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            HuIcon(R.drawable.ic_history, null, size = HuDimens.iconSmall, tint = c.accent)
+            HuIcon(R.drawable.ic_history, null, size = HuDimens.iconSmall, tint = c.labelSecondary)
             Column(Modifier.weight(1f)) {
                 HuText(e.title, HuTheme.type.headline, maxLines = 1)
                 if (e.subtitle != e.title) HuText(e.subtitle, HuTheme.type.callout, color = c.labelSecondary, maxLines = 1)

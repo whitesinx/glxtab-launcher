@@ -40,6 +40,7 @@ import com.afdalah.headunit.sensors.NetworkType
 import com.afdalah.headunit.ui.HeadUnitActions
 import com.afdalah.headunit.ui.Screen
 import com.afdalah.headunit.ui.components.AppIcon
+import com.afdalah.headunit.ui.components.AppGlyphButton
 import com.afdalah.headunit.ui.components.CircleButton
 import com.afdalah.headunit.ui.components.HuIcon
 import com.afdalah.headunit.ui.components.HuText
@@ -53,11 +54,13 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
 import com.afdalah.headunit.ui.components.Gps
 import com.afdalah.headunit.ui.components.rememberGps
 import androidx.compose.runtime.mutableStateOf
 
-/** CarPlay-style persistent left sidebar: status, quick app switcher, home, voice. */
+/** CarPlay-style persistent left sidebar: status, quick app switcher, home. */
 @Composable
 fun Sidebar(mode: Mode, moving: Boolean, speedKmh: Float?, actions: HeadUnitActions, modifier: Modifier = Modifier) {
     val context = LocalContext.current
@@ -70,51 +73,57 @@ fun Sidebar(mode: Mode, moving: Boolean, speedKmh: Float?, actions: HeadUnitActi
         modifier
             .width(HuDimens.sidebarWidth)
             .background(c.glassFill)
-            .padding(vertical = 20.dp, horizontal = 12.dp),
+            .padding(vertical = 24.dp, horizontal = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+        // Three groups, split by hairlines: what's happening (time, status, mode), apps, controls (theme, home).
         Clock()
-        ModePill(mode, onTap = actions.toggleDebug, onLongPress = actions.openModeMenu)
-        ThemeToggle(mode, dark = settings.darkTheme) { app.modeManager.setDarkTheme(it) }
+        Spacer(Modifier.height(20.dp))
 
-        // Status: signal, Bluetooth, heat, speed.
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        // Status: signal, Bluetooth, GPS (sized to fit the 108dp column: 3 × 28 + 2 × 8).
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             val net = status.network
             when (net.type) {
-                NetworkType.WIFI -> HuIcon(R.drawable.ic_wifi, "Wi-Fi, ${net.wifiLevel} of 4 bars", size = HuDimens.iconSmall,
+                NetworkType.WIFI -> HuIcon(R.drawable.ic_wifi, "Wi-Fi, ${net.wifiLevel} of 4 bars", size = STATUS_ICON,
                     tint = if (net.wifiLevel <= 1) c.labelSecondary else c.labelPrimary)
-                NetworkType.CELLULAR -> HuIcon(signalIcon(net.cellLevel), "LTE, ${net.cellLevel} of 4 bars", size = HuDimens.iconSmall)
-                NetworkType.NONE -> HuIcon(R.drawable.ic_wifi_off, "No network", size = HuDimens.iconSmall, tint = c.labelSecondary)
+                NetworkType.CELLULAR -> HuIcon(signalIcon(net.cellLevel), "LTE, ${net.cellLevel} of 4 bars", size = STATUS_ICON)
+                NetworkType.NONE -> HuIcon(R.drawable.ic_wifi_off, "No network", size = STATUS_ICON, tint = c.labelSecondary)
             }
             val bt = status.bluetooth
             HuIcon(
                 if (bt.connected.isNotEmpty()) R.drawable.ic_bluetooth_connected else if (bt.enabled) R.drawable.ic_bluetooth else R.drawable.ic_bluetooth_off,
                 if (bt.connected.isNotEmpty()) "Bluetooth connected to ${bt.connected.joinToString()}" else "Bluetooth not connected",
-                size = HuDimens.iconSmall,
-                tint = if (bt.connected.isNotEmpty()) c.accent else c.labelSecondary,
+                size = STATUS_ICON,
+                tint = if (bt.connected.isNotEmpty()) c.labelPrimary else c.labelSecondary,
             )
             GpsStatus()
         }
         if (status.battery.overheating) {
+            Spacer(Modifier.height(12.dp))
             Row(
-                Modifier.clip(HuShapes.pill).background(c.orange.copy(alpha = 0.2f)).padding(horizontal = 10.dp, vertical = 4.dp),
+                Modifier.clip(HuShapes.pill).background(c.orange.copy(alpha = 0.2f)).padding(horizontal = 12.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                HuIcon(R.drawable.ic_thermometer, "Battery hot", size = 26.dp, tint = c.orange)
+                HuIcon(R.drawable.ic_thermometer, "Battery hot", size = STATUS_ICON, tint = c.orange)
                 HuText("${status.battery.tempC.roundToInt()}°", HuTheme.type.caption, color = c.orange, maxLines = 1)
             }
         }
 
+        Spacer(Modifier.height(16.dp))
+        ModePill(mode, onTap = actions.toggleDebug, onLongPress = actions.openModeMenu)
+
+        SidebarDivider()
         // Pinned shortcuts (Netflix, YouTube, Spotify by default), as many as fit. Long-press to change one.
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             val count = ((maxHeight.value + 14) / (HuDimens.minTarget.value + 14)).toInt().coerceIn(0, settings.sidebarApps.size)
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 settings.sidebarApps.take(count).forEachIndexed { slot, pkg ->
                     if (app.apps.isInstalled(pkg)) {
                         val label = appLabel(context, pkg)
-                        AppIcon(
+                        // Drawn like the sidebar's own buttons (one-colour glyph on a round fill), not as brand icons.
+                        AppGlyphButton(
                             pkg,
+                            label,
                             size = HuDimens.minTarget,
                             modifier = Modifier
                                 .huClickable(label = "Open $label", onLongClick = { actions.pickSidebarApp(slot) }) { actions.launchApp(pkg) }
@@ -129,20 +138,25 @@ fun Sidebar(mode: Mode, moving: Boolean, speedKmh: Float?, actions: HeadUnitActi
             }
         }
 
-        // Home + voice: excluded from the system back gesture so the left edge doesn't eat taps.
+        SidebarDivider()
+        // Controls: theme, then Home. Excluded from the system back gesture so the left edge doesn't eat taps.
         Column(
             Modifier.systemGestureExclusion(),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            ThemeToggle(mode, dark = settings.darkTheme) { app.modeManager.setDarkTheme(it) }
             CircleButton(R.drawable.ic_house, "Dashboard", size = 88.dp, onClick = actions.goHome)
-            CircleButton(
-                R.drawable.ic_mic, "Voice assistant",
-                size = HuDimens.primaryButton,
-                background = c.accent, tint = c.onAccent,
-            ) { if (!SystemActions.voiceAssistant(context)) actions.showHint("No voice assistant installed") }
         }
     }
+}
+
+private val STATUS_ICON = 28.dp
+
+/** Hairline between the sidebar's groups, with equal space above and below. */
+@Composable
+private fun SidebarDivider() {
+    Box(Modifier.padding(vertical = 20.dp).width(56.dp).height(1.dp).background(HuTheme.colors.glassBorder))
 }
 
 /** Dark/light switch. Night Drive and Standby are always dark, so it is dimmed there. */
@@ -172,7 +186,30 @@ private fun Clock() {
         }
     }
     val pattern = if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm"
-    HuText(SimpleDateFormat(pattern, Locale.getDefault()).format(Date(now)), HuTheme.type.title3, maxLines = 1, textAlign = TextAlign.Center)
+    androidx.compose.foundation.layout.Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        HuText(SimpleDateFormat(pattern, Locale.getDefault()).format(Date(now)), HuTheme.type.title3, maxLines = 1, textAlign = TextAlign.Center)
+        // e.g. "Thu 10 Dec" (in the tablet's language).
+        HuText(
+            SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(Date(now)),
+            HuTheme.type.caption, color = HuTheme.colors.labelSecondary, maxLines = 1, textAlign = TextAlign.Center,
+        )
+        // Next sunrise or sunset (when the theme turns), e.g. sun icon + "05:31".
+        context.app.autoMode.nextSunTransition()?.let { (sunrise, at) ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.semantics(mergeDescendants = true) {
+                    contentDescription = (if (sunrise) "Sunrise " else "Sunset ") + SimpleDateFormat(pattern, Locale.getDefault()).format(Date(at))
+                },
+            ) {
+                HuIcon(if (sunrise) R.drawable.ic_sun else R.drawable.ic_moon, null, size = 20.dp, tint = HuTheme.colors.labelSecondary)
+                HuText(SimpleDateFormat(pattern, Locale.getDefault()).format(Date(at)), HuTheme.type.caption, color = HuTheme.colors.labelSecondary, maxLines = 1)
+            }
+        }
+    }
 }
 
 /** Subtle mode pill. 5 taps = debug overlay (debug builds), long-press = mode menu (parked only). */
@@ -210,7 +247,7 @@ private fun ModePill(mode: Mode, onTap: () -> Unit, onLongPress: () -> Unit) {
                 contentDescription = "Mode: ${mode.label}"
                 onLongClick(label = "Change mode") { onLongPress(); true }
             }
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
         HuText(if (mode == Mode.NIGHT) "Night" else mode.label, HuTheme.type.caption, color = c.labelSecondary, maxLines = 1)
@@ -230,14 +267,14 @@ private fun appLabel(context: android.content.Context, pkg: String) = runCatchin
     pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
 }.getOrDefault(pkg)
 
-/** GPS: accent with a live satellite fix, grey while searching, red crossed out when location is off or not allowed. */
+/** GPS: primary label colour with a live satellite fix, grey while searching, red crossed out when location is off or not allowed. */
 @Composable
 private fun GpsStatus() {
     val c = HuTheme.colors
     val gps = rememberGps()
     when (gps.state) {
-        Gps.State.OFF -> HuIcon(R.drawable.ic_locate_off, gps.description, size = HuDimens.iconSmall, tint = c.red)
-        Gps.State.FIX -> HuIcon(R.drawable.ic_locate_fixed, gps.description, size = HuDimens.iconSmall, tint = c.accent)
-        Gps.State.SEARCHING -> HuIcon(R.drawable.ic_locate_fixed, gps.description, size = HuDimens.iconSmall, tint = c.labelSecondary)
+        Gps.State.OFF -> HuIcon(R.drawable.ic_locate_off, gps.description, size = STATUS_ICON, tint = c.red)
+        Gps.State.FIX -> HuIcon(R.drawable.ic_locate_fixed, gps.description, size = STATUS_ICON, tint = c.labelPrimary)
+        Gps.State.SEARCHING -> HuIcon(R.drawable.ic_locate_fixed, gps.description, size = STATUS_ICON, tint = c.labelSecondary)
     }
 }

@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -65,6 +67,7 @@ fun MapCard(moving: Boolean, actions: HeadUnitActions, modifier: Modifier) {
     val guidance by app.notificationHub.guidance.collectAsStateWithLifecycle()
     val config by app.configRepository.config.collectAsStateWithLifecycle()
     val trip by app.inCardNav.trip.collectAsStateWithLifecycle()
+    val topPlaces by app.placeHistory.entries.collectAsStateWithLifecycle()
     val c = HuTheme.colors
     val dark = c.isDark
     val scope = rememberCoroutineScope()
@@ -79,6 +82,16 @@ fun MapCard(moving: Boolean, actions: HeadUnitActions, modifier: Modifier) {
                 app.inCardNav.navigateTo(place)?.let { actions.showHint(it) }
                 routing = false
                 searching = false
+            }
+        }
+    }
+    // A station tapped on the map: one tap to go, even while driving (no typing). Not added to the top places.
+    val goToStation: (InCardNavigation.Place) -> Unit = { place ->
+        if (!routing) {
+            routing = true
+            scope.launch {
+                app.inCardNav.navigateTo(place, remember = false)?.let { actions.showHint(it) }
+                routing = false
             }
         }
     }
@@ -192,25 +205,39 @@ fun MapCard(moving: Boolean, actions: HeadUnitActions, modifier: Modifier) {
     }
     GlassPanel(measured) {
         // Taps: an SPBU shows its prices, anywhere else opens search (or Google Maps).
-        NavMap(guiding = guiding, moving = moving, onTap = openMaps, modifier = Modifier.fillMaxSize())
+        NavMap(guiding = guiding, moving = moving, onTap = openMaps, onNavigate = goToStation, modifier = Modifier.fillMaxSize())
 
         Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
             val t = trip
             val g = t?.guidance ?: guidance
-            when {
-                t?.rerouting == true -> MapChip(R.drawable.ic_refresh_cw, "Rerouting…") {}
-                g != null -> GuidanceChip(g, openMaps)
-                else -> MapChip(R.drawable.ic_search, if (routing) "Finding route…" else "Where to?", onClick = openMaps)
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                when {
+                    t?.rerouting == true -> MapChip(R.drawable.ic_refresh_cw, "Rerouting…") {}
+                    g != null -> GuidanceChip(g, openMaps)
+                    else -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        MapChip(R.drawable.ic_search, if (routing) "Finding route…" else "Where to?", onClick = openMaps)
+                        // Beside it, the 2 most used destinations: one tap to go (also while driving: no typing).
+                        if (app.inCardNav.enabled && !routing && config.navigation.history) {
+                            topPlaces.take(2).forEach { e ->
+                                TopPlaceChip(e.title, Modifier.weight(1f, fill = false)) {
+                                    goTo(InCardNavigation.Place(e.title, e.subtitle, e.lat, e.lng))
+                                }
+                            }
+                        }
+                    }
+                }
+                // Weather (here: when rain starts or stops; on a trip: at the destination on arrival) and air quality.
+                WeatherPillView(t, Modifier.align(Alignment.End))
             }
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             t?.notice?.let { notice ->
                 Row(
                     Modifier.clip(HuShapes.pill).background(c.background.copy(alpha = 0.88f))
-                        .padding(horizontal = 20.dp, vertical = 10.dp),
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    HuIcon(R.drawable.ic_triangle_alert, null, size = HuDimens.iconSmall, tint = c.accent)
+                    HuIcon(R.drawable.ic_triangle_alert, null, size = HuDimens.iconSmall, tint = c.labelSecondary)
                     HuText(notice, HuTheme.type.callout, maxLines = 1)
                 }
             }
@@ -219,9 +246,15 @@ fun MapCard(moving: Boolean, actions: HeadUnitActions, modifier: Modifier) {
                 if (t != null) {
                     MapChip(R.drawable.ic_x, "End") { app.inCardNav.stop() }
                     MapChip(R.drawable.ic_navigation, if (handingOff) "Opening Google Maps…" else "Google Maps", onClick = switchToGoogleMaps)
-                    HuText(t.guidance.eta, HuTheme.type.headline, maxLines = 1,
-                        modifier = Modifier.align(Alignment.CenterVertically).clip(HuShapes.pill)
-                            .background(c.background.copy(alpha = 0.88f)).padding(horizontal = 20.dp, vertical = 10.dp))
+                    // Plain text, not another pill; a soft shadow in the background colour keeps it legible on the map.
+                    HuText(
+                        t.guidance.eta,
+                        HuTheme.type.headline.copy(
+                            shadow = androidx.compose.ui.graphics.Shadow(c.background.copy(alpha = 0.9f), blurRadius = 12f),
+                        ),
+                        maxLines = 1,
+                        modifier = Modifier.align(Alignment.CenterVertically).padding(horizontal = 8.dp),
+                    )
                 } else {
                     listOf(R.drawable.ic_house to nav.home, R.drawable.ic_briefcase to nav.work)
                         .filter { it.second.isConfigured }
@@ -247,9 +280,9 @@ private fun GuidanceChip(g: NavGuidance, onClick: () -> Unit) {
             .background(c.background.copy(alpha = 0.9f))
             .border(1.dp, c.glassBorder, HuShapes.button)
             .huClickable(label = "Navigation: ${g.title} ${g.text}", onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 14.dp),
+            .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(18.dp),
+        horizontalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         if (g.maneuver != null) {
             Image(g.maneuver, null, Modifier.size(64.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(c.labelPrimary))
@@ -273,11 +306,11 @@ internal fun MapChip(icon: Int, label: String, onClick: () -> Unit) {
             .background(c.background.copy(alpha = 0.88f))
             .border(1.dp, c.glassBorder, HuShapes.pill)
             .huClickable(label = label, onClick = onClick)
-            .padding(horizontal = 26.dp),
+            .padding(horizontal = 24.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        HuIcon(icon, null, size = HuDimens.iconSmall, tint = c.accent)
+        HuIcon(icon, null, size = HuDimens.iconSmall, tint = c.labelSecondary)
         HuText(label, HuTheme.type.headline, maxLines = 1)
     }
 }
@@ -294,3 +327,92 @@ private fun DestinationChip(icon: Int, dest: Destination, preferredApp: String, 
 private val GoogleMapsNavy = Color(0xFF264057)
 private val GoogleMapsDay = Color(0xFFE9EDF1)
 
+
+/** A top place beside Where to?: shares the row, long names cut. */
+@Composable
+private fun TopPlaceChip(title: String, modifier: Modifier, onClick: () -> Unit) {
+    val c = HuTheme.colors
+    Row(
+        modifier
+            .widthIn(max = 280.dp)
+            .height(HuDimens.minTarget)
+            .clip(HuShapes.pill)
+            .background(c.background.copy(alpha = 0.82f))
+            .border(1.dp, c.glassBorder, HuShapes.pill)
+            .huClickable(label = "Navigate to $title", onClick = onClick)
+            .padding(horizontal = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        HuIcon(R.drawable.ic_history, null, size = HuDimens.iconSmall, tint = c.labelSecondary)
+        HuText(title, HuTheme.type.callout, maxLines = 1)
+    }
+}
+
+/** Icon and a short time over the map's top-right; a tap shows one line of detail for 6 s. */
+@Composable
+private fun WeatherPillView(trip: InCardNavigation.Trip?, modifier: Modifier) {
+    val app = LocalContext.current.app
+    val c = HuTheme.colors
+    val forecast by app.weather.forecast.collectAsStateWithLifecycle()
+    // The destination's forecast, looked up once per trip.
+    val dest = trip?.destination
+    var destForecast by remember(dest) { mutableStateOf<com.afdalah.headunit.weather.WeatherRepository.Forecast?>(null) }
+    LaunchedEffect(dest) { if (dest != null) destForecast = app.weather.forecastAt(dest.lat, dest.lng) }
+    // Re-evaluated every minute ("in 40 min" counts down).
+    var minute by remember { mutableStateOf(0L) }
+    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(60_000); minute++ } }
+    val now = remember(minute, forecast) { java.time.LocalDateTime.now() }
+    val pill = remember(now, forecast, destForecast, trip?.progress?.remainingS?.let { (it / 60).toInt() }) {
+        val df = destForecast
+        if (trip != null && df != null) {
+            // The same clock and rounding as the trip's ETA ("… · 01:32").
+            com.afdalah.headunit.weather.WeatherOutlook.atArrival(
+                java.time.LocalDateTime.now().plusSeconds(trip.progress.remainingS.toLong()).withSecond(0).withNano(0),
+                df.hours, trip.destination.title,
+            )
+        } else {
+            forecast?.let { com.afdalah.headunit.weather.WeatherOutlook.here(now, it.currentCode, it.tempC, it.hours) }
+        }
+    }
+    val aqi = app.weather.aqi.collectAsStateWithLifecycle().value
+    if (pill == null && aqi == null) return
+    var detail by remember { mutableStateOf(false) }
+    LaunchedEffect(detail) { if (detail) { kotlinx.coroutines.delay(6_000); detail = false } }
+    Row(
+        modifier
+            .widthIn(max = 520.dp)
+            .height(HuDimens.minTarget)
+            .clip(HuShapes.pill)
+            .background(c.background.copy(alpha = 0.88f))
+            .border(1.dp, c.glassBorder, HuShapes.pill)
+            .huClickable(label = listOfNotNull(pill?.detail, aqi?.let { "Air quality $it, ${aqiLevel(it).first}" }).joinToString(". ")) {
+                detail = !detail
+            }
+            .padding(horizontal = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (pill != null) {
+            HuIcon(weatherIcon(pill), null, size = HuDimens.iconSmall, tint = c.labelPrimary)
+            val text = if (detail) pill.detail else pill.short
+            if (text != null) HuText(text, HuTheme.type.callout, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+        }
+        // Air quality as the pill's second half; colour only when it matters (orange/red bands).
+        if (aqi != null) {
+            if (pill != null) Box(Modifier.width(1.dp).height(24.dp).background(c.glassBorder))
+            val tint = when (aqiLevel(aqi).second) { 0, 1 -> c.labelSecondary; 2 -> c.orange; else -> c.red }
+            HuText("AQI $aqi", HuTheme.type.callout, color = tint, maxLines = 1)
+        }
+    }
+}
+
+private fun weatherIcon(p: com.afdalah.headunit.weather.WeatherPill): Int = when (p.kind) {
+    com.afdalah.headunit.weather.WeatherPill.Kind.CLEAR -> if (p.day) R.drawable.ic_sun else R.drawable.ic_moon
+    com.afdalah.headunit.weather.WeatherPill.Kind.PARTLY -> if (p.day) R.drawable.ic_cloud_sun else R.drawable.ic_cloud_moon
+    com.afdalah.headunit.weather.WeatherPill.Kind.CLOUDY -> R.drawable.ic_cloud
+    com.afdalah.headunit.weather.WeatherPill.Kind.FOG -> R.drawable.ic_cloud_fog
+    com.afdalah.headunit.weather.WeatherPill.Kind.DRIZZLE -> R.drawable.ic_cloud_drizzle
+    com.afdalah.headunit.weather.WeatherPill.Kind.RAIN -> R.drawable.ic_cloud_rain
+    com.afdalah.headunit.weather.WeatherPill.Kind.STORM -> R.drawable.ic_cloud_lightning
+}

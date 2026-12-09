@@ -128,7 +128,7 @@ fun HeadUnitRoot(
         HeadUnitActions(
             openScreen = { screen = it },
             launchApp = { pkg ->
-                if (app.driving.state.value.isMoving && app.apps.isVideo(pkg)) {
+                if (app.driving.state.value.isMoving && app.apps.isVideo(pkg) && !app.configRepository.config.value.videoWhileMoving) {
                     hint = "Video apps are available when parked"
                 } else if ((app.apps.isVideo(pkg) || mapsWindowShown(app)) &&
                     contentBounds[0]?.let { SystemActions.openInBounds(context, pkg, it) } == true

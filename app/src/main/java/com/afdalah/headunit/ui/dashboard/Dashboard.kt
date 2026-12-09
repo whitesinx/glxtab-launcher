@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,7 +62,11 @@ fun Dashboard(moving: Boolean, speedKmh: Float?, actions: HeadUnitActions) {
     ) {
         Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(HuDimens.gutter)) {
             Column(Modifier.weight(0.92f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(HuDimens.gutter)) {
-                NowPlayingCard(moving, actions, Modifier.weight(1f).fillMaxWidth())
+                // Nothing playing: Now Playing folds to one row and Lyrics takes the space.
+                val app = LocalContext.current.app
+                val idle = app.media.nowPlaying.collectAsStateWithLifecycle().value == null &&
+                    app.notificationHub.listenerConnected.collectAsStateWithLifecycle().value
+                NowPlayingCard(moving, actions, if (idle) Modifier.fillMaxWidth() else Modifier.weight(1f).fillMaxWidth())
                 LyricsCard(actions, Modifier.weight(1f).fillMaxWidth())
             }
             MapCard(moving, actions, Modifier.weight(1.25f).fillMaxHeight())
@@ -72,7 +78,7 @@ fun Dashboard(moving: Boolean, speedKmh: Float?, actions: HeadUnitActions) {
 @Composable
 internal fun CardHeader(icon: Int, title: String) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        HuIcon(icon, null, size = HuDimens.iconSmall, tint = HuTheme.colors.accent)
+        HuIcon(icon, null, size = HuDimens.iconSmall, tint = HuTheme.colors.labelSecondary)
         HuText(title, HuTheme.type.headline, color = HuTheme.colors.labelSecondary, maxLines = 1)
     }
 }
@@ -86,9 +92,33 @@ private fun NowPlayingCard(moving: Boolean, actions: HeadUnitActions, modifier: 
     val np by app.media.nowPlaying.collectAsStateWithLifecycle()
     val hasAccess by app.notificationHub.listenerConnected.collectAsStateWithLifecycle()
     val config by app.configRepository.config.collectAsStateWithLifecycle()
+    val c = HuTheme.colors
     GlassPanel(modifier) {
         val current = np
-        if (current == null) {
+        if (current == null && hasAccess) {
+            // One row: what's (not) playing and the way to start music.
+            Row(
+                Modifier.fillMaxWidth().padding(HuDimens.cardPadding),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                HuIcon(R.drawable.ic_music, null, size = HuDimens.iconSmall, tint = c.labelSecondary)
+                HuText("Nothing playing", HuTheme.type.headline, color = c.labelSecondary, maxLines = 1, modifier = Modifier.weight(1f))
+                val music = config.dock.firstOrNull { it.label == "Spotify" || it.packageName.contains("music") }
+                if (music != null && app.apps.isInstalled(music.packageName)) {
+                    Row(
+                        Modifier.height(HuDimens.minTarget).clip(HuShapes.button).background(c.fill)
+                            .huClickable(label = "Open ${music.label}") { actions.launchApp(music.packageName) }
+                            .padding(horizontal = 20.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        HuIcon(R.drawable.ic_play, null, size = HuDimens.iconSmall, tint = c.labelPrimary)
+                        HuText("Open ${music.label}", HuTheme.type.headline, maxLines = 1)
+                    }
+                }
+            }
+        } else if (current == null) {
             Column(
                 Modifier.fillMaxSize().padding(HuDimens.cardPadding),
                 verticalArrangement = Arrangement.spacedBy(HuDimens.targetSpacing, Alignment.CenterVertically),
@@ -136,7 +166,7 @@ private fun NowPlayingContent(np: NowPlaying, onOpen: () -> Unit, onPrev: () -> 
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 HuText(np.title.ifBlank { np.appLabel }, HuTheme.type.title3)
                 if (np.artist.isNotBlank()) HuText(np.artist, HuTheme.type.body, color = c.labelSecondary, maxLines = 1)
-                HuText(np.appLabel, HuTheme.type.caption, color = c.accent, maxLines = 1)
+                HuText(np.appLabel, HuTheme.type.caption, color = c.labelSecondary, maxLines = 1)
             }
         }
         Spacer(Modifier.height(16.dp))
@@ -167,9 +197,9 @@ private fun TripBar(speedKmh: Float?, moving: Boolean, actions: HeadUnitActions)
     val c = HuTheme.colors
     GlassPanel(Modifier.fillMaxWidth().height(116.dp), shape = HuShapes.panel) {
         Row(
-            Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 14.dp),
+            Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(18.dp),
+            horizontalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             val b = status.battery
             BarStat(
@@ -200,28 +230,11 @@ private fun TripBar(speedKmh: Float?, moving: Boolean, actions: HeadUnitActions)
                     tint = if (b.overheating) c.orange else c.labelPrimary,
                 )
             }
-            BarDivider()
-            val aqi by app.weather.aqi.collectAsStateWithLifecycle()
-            val air = aqi?.let(::aqiLevel)
-            BarStat(
-                R.drawable.ic_wind,
-                aqi?.toString() ?: "—",
-                air?.let { "AQI · ${it.first}" } ?: "Air quality",
-                tint = when (air?.second) { 0 -> c.green; 1 -> c.labelPrimary; 2 -> c.orange; null -> c.labelPrimary; else -> c.red },
-            )
-            BarDivider()
+            // AQI sits under the map's weather pill, sunrise/sunset under the sidebar's date.
             val g = guidance
             if (g != null && g.eta.isNotBlank()) {
+                BarDivider()
                 BarStat(R.drawable.ic_clock_3, g.eta, "Arrival", modifier = Modifier.weight(1f))
-            } else {
-                val sun = app.autoMode.nextSunTransition()
-                if (sun != null) {
-                    BarStat(
-                        if (sun.first) R.drawable.ic_sun else R.drawable.ic_moon,
-                        SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(sun.second)),
-                        if (sun.first) "Sunrise" else "Sunset",
-                    )
-                }
             }
             if (config.obd.enabled) {
                 BarDivider()
@@ -230,6 +243,9 @@ private fun TripBar(speedKmh: Float?, moving: Boolean, actions: HeadUnitActions)
             if (g == null || g.eta.isBlank()) Spacer(Modifier.weight(1f))
             // Google Maps navigating, or its window still in the map card: close it from here.
             val mapsOpen by com.afdalah.headunit.system.GoogleMapsWindow.open.collectAsStateWithLifecycle()
+            LaunchedEffect(Unit) {
+                while (true) { com.afdalah.headunit.system.GoogleMapsWindow.refresh(); kotlinx.coroutines.delay(1_500) }
+            }
             val mapsNavigating = app.notificationHub.guidance.collectAsStateWithLifecycle().value != null
             if (mapsOpen || mapsNavigating) {
                 val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -241,6 +257,7 @@ private fun TripBar(speedKmh: Float?, moving: Boolean, actions: HeadUnitActions)
                     }
                 }
             }
+            WifiButton(actions)
             // Always present (locked while moving) so targets never shift position.
             CircleButton(
                 if (moving) R.drawable.ic_lock else R.drawable.ic_layout_grid, "App Library", size = 84.dp,
@@ -257,7 +274,7 @@ private fun BarStat(icon: Int, value: String, label: String, modifier: Modifier 
     Row(
         modifier.semantics(mergeDescendants = true) {},
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         HuIcon(icon, null, size = HuDimens.iconMedium, tint = tint)
         Column {
@@ -268,7 +285,7 @@ private fun BarStat(icon: Int, value: String, label: String, modifier: Modifier 
 }
 
 /** US AQI band: short label and severity (0 good, 1 moderate, 2 sensitive groups, 3+ unhealthy). */
-private fun aqiLevel(aqi: Int): Pair<String, Int> = when {
+internal fun aqiLevel(aqi: Int): Pair<String, Int> = when {
     aqi <= 50 -> "Good" to 0
     aqi <= 100 -> "Moderate" to 1
     aqi <= 150 -> "Sensitive" to 2
@@ -280,4 +297,60 @@ private fun aqiLevel(aqi: Int): Pair<String, Int> = when {
 @Composable
 private fun BarDivider() {
     Box(Modifier.width(1.dp).height(56.dp).background(HuTheme.colors.separator))
+}
+
+/**
+ * Wi-Fi: joins the most used known network in range (see WifiConnector). Connected: green, with the network's
+ * name under the icon; tapping then opens the Wi-Fi panel to change network.
+ */
+@Composable
+private fun WifiButton(actions: HeadUnitActions) {
+    val app = LocalContext.current.app
+    val c = HuTheme.colors
+    val net = app.status.state.collectAsStateWithLifecycle().value.network
+    val busy by com.afdalah.headunit.system.WifiConnector.busy.collectAsStateWithLifecycle()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val connected = net.type == com.afdalah.headunit.sensors.NetworkType.WIFI
+    val name = net.wifiName
+    val label = when {
+        busy -> "Connecting…"
+        connected -> name ?: "Wi-Fi"
+        else -> null
+    }
+    Column(
+        Modifier
+            .height(84.dp)
+            .widthIn(min = 84.dp, max = 168.dp)
+            .clip(HuShapes.button)
+            .background(c.fill)
+            .huClickable(
+                label = when {
+                    busy -> "Connecting to Wi-Fi"
+                    connected -> "Wi-Fi connected to ${name ?: "a network"}. Change network"
+                    else -> "Connect to Wi-Fi"
+                },
+            ) {
+                if (connected) com.afdalah.headunit.system.WifiConnector.openPanel(app)
+                else scope.launch {
+                    when (com.afdalah.headunit.system.WifiConnector.connect(app)) {
+                        com.afdalah.headunit.system.WifiConnector.Outcome.NO_SERVICE ->
+                            actions.showHint("Turn on the head unit's accessibility service to join Wi-Fi automatically")
+                        com.afdalah.headunit.system.WifiConnector.Outcome.PICK_BY_HAND ->
+                            actions.showHint("No known Wi-Fi in range. Pick a network")
+                        com.afdalah.headunit.system.WifiConnector.Outcome.CONNECTED -> Unit
+                    }
+                }
+            }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+    ) {
+        HuIcon(
+            if (connected || busy) R.drawable.ic_wifi else R.drawable.ic_wifi_off,
+            null,
+            size = HuDimens.iconSmall,
+            tint = if (connected) c.green else c.labelSecondary,
+        )
+        if (label != null) HuText(label, HuTheme.type.caption, color = if (connected) c.labelPrimary else c.labelSecondary, maxLines = 1)
+    }
 }

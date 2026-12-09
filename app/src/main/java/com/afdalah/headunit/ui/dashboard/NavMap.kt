@@ -11,6 +11,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.size
+import com.afdalah.headunit.ui.components.HuIcon
+import com.afdalah.headunit.ui.components.huClickable
 import com.afdalah.headunit.R
 import org.maplibre.android.location.OnCameraTrackingChangedListener
 import androidx.compose.runtime.getValue
@@ -62,7 +65,14 @@ import org.maplibre.geojson.Point
  * It takes no touches: the card's own overlay handles taps.
  */
 @Composable
-fun NavMap(guiding: Boolean, moving: Boolean, onTap: () -> Unit, modifier: Modifier = Modifier) {
+fun NavMap(
+    guiding: Boolean,
+    moving: Boolean,
+    onTap: () -> Unit,
+    /** Go from the SPBU card: navigate to that station. */
+    onNavigate: (com.afdalah.headunit.nav.InCardNavigation.Place) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val context = LocalContext.current
     val app = context.app
     val c = HuTheme.colors
@@ -70,7 +80,7 @@ fun NavMap(guiding: Boolean, moving: Boolean, onTap: () -> Unit, modifier: Modif
     val prices = app.configRepository.config.collectAsStateWithLifecycle().value.fuelPrices
     val restPlaces by app.restAreas.places.collectAsStateWithLifecycle()
     /** SPBU the driver tapped: its name, for the price card. */
-    var fuelCard by remember { mutableStateOf<String?>(null) }
+    var fuelCard by remember { mutableStateOf<com.afdalah.headunit.nav.InCardNavigation.Place?>(null) }
     val onTapState = androidx.compose.runtime.rememberUpdatedState(onTap)
     LaunchedEffect(fuelCard) { if (fuelCard != null) { kotlinx.coroutines.delay(15_000); fuelCard = null } }
     val speedKmh = app.driving.location.collectAsStateWithLifecycle().value?.let { it.speed * 3.6f } ?: 0f
@@ -204,7 +214,16 @@ fun NavMap(guiding: Boolean, moving: Boolean, onTap: () -> Unit, modifier: Modif
             val p = m!!.projection.toScreenLocation(at)
             val r = 28 * context.resources.displayMetrics.density
             val hit = m.queryRenderedFeatures(android.graphics.RectF(p.x - r, p.y - r, p.x + r, p.y + r), MapLayers.FUEL).firstOrNull()
-            if (hit != null) fuelCard = hit.getStringProperty("name") ?: "SPBU" else onTapState.value()
+            val point = hit?.geometry() as? org.maplibre.geojson.Point
+            if (hit != null) {
+                val name = if (hit.hasNonNullValueForProperty("name")) hit.getStringProperty("name") else "SPBU"
+                // The station's own position; the tap point if the tile gave none.
+                fuelCard = com.afdalah.headunit.nav.InCardNavigation.Place(
+                    name, "SPBU", point?.latitude() ?: at.latitude, point?.longitude() ?: at.longitude,
+                )
+            } else {
+                onTapState.value()
+            }
             true
         }
         lc?.addOnCameraTrackingChangedListener(tracking)
@@ -261,18 +280,39 @@ fun NavMap(guiding: Boolean, moving: Boolean, onTap: () -> Unit, modifier: Modif
                 MapChip(R.drawable.ic_locate_fixed, "Recenter") { recenter++ }
             }
         }
-        fuelCard?.let { name ->
-            FuelPriceCard(name, prices, onClose = { fuelCard = null }, modifier = Modifier.align(Alignment.BottomStart).padding(16.dp))
+        fuelCard?.let { station ->
+            FuelPriceCard(
+                station.title, prices,
+                onGo = { fuelCard = null; onNavigate(station) },
+                onClose = { fuelCard = null },
+                modifier = Modifier.align(Alignment.BottomStart).padding(16.dp),
+            )
         }
-        // Required attribution for OpenFreeMap / OpenMapTiles / OpenStreetMap.
-        HuText(
-            "© OpenFreeMap · OpenMapTiles · OpenStreetMap",
-            HuTheme.type.caption,
-            color = c.labelSecondary,
-            maxLines = 1,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp)
-                .clip(HuShapes.pill).background(Color.Black.copy(alpha = 0.25f)).padding(horizontal = 8.dp, vertical = 2.dp),
-        )
+        // Required attribution for OpenFreeMap / OpenMapTiles / OpenStreetMap. Shown when the map appears, then folded
+        // into an (i) after 5 s (OSM's attribution guidelines allow this for apps); tapping (i) shows it again.
+        var credit by remember { mutableStateOf(true) }
+        LaunchedEffect(credit) { if (credit) { kotlinx.coroutines.delay(5_000); credit = false } }
+        androidx.compose.animation.Crossfade(credit, Modifier.align(Alignment.BottomEnd), label = "attribution") { shown ->
+            if (shown) {
+                HuText(
+                    "© OpenFreeMap · OpenMapTiles · OpenStreetMap",
+                    HuTheme.type.caption,
+                    color = c.labelSecondary,
+                    maxLines = 1,
+                    modifier = Modifier.padding(6.dp)
+                        .clip(HuShapes.pill).background(Color.Black.copy(alpha = 0.25f)).padding(horizontal = 8.dp, vertical = 2.dp),
+                )
+            } else {
+                Box(
+                    Modifier.size(56.dp).huClickable(label = "Map credits") { credit = true },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(Modifier.clip(HuShapes.pill).background(Color.Black.copy(alpha = 0.25f)).padding(4.dp)) {
+                        HuIcon(R.drawable.ic_info, null, size = 24.dp, tint = c.labelSecondary)
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -310,21 +350,24 @@ private const val SNAP_M = 30.0
 
 /** Prices for the tapped SPBU's brand, with the date they are from. */
 @Composable
-private fun FuelPriceCard(name: String, prices: com.afdalah.headunit.data.FuelPrices, onClose: () -> Unit, modifier: Modifier) {
+private fun FuelPriceCard(name: String, prices: com.afdalah.headunit.data.FuelPrices, onGo: () -> Unit, onClose: () -> Unit, modifier: Modifier) {
     val c = HuTheme.colors
     val brand = com.afdalah.headunit.nav.FuelBrands.brandOf(name)
     val list = prices.brands[brand].orEmpty()
     androidx.compose.foundation.layout.Column(
-        modifier.widthIn(max = 460.dp).clip(HuShapes.card).background(c.background.copy(alpha = 0.94f))
+        modifier.widthIn(max = 600.dp).clip(HuShapes.card).background(c.background.copy(alpha = 0.94f))
             .border(1.dp, c.glassBorder, HuShapes.card).padding(20.dp),
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
     ) {
         androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
             androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
-                HuText(name, HuTheme.type.headline, maxLines = 1)
+                HuText(name, HuTheme.type.headline, maxLines = 2)
                 HuText(com.afdalah.headunit.nav.FuelBrands.displayName(brand), HuTheme.type.callout, color = c.labelSecondary, maxLines = 1)
             }
-            MapChip(com.afdalah.headunit.R.drawable.ic_x, "Close", onClick = onClose)
+            androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
+                MapChip(com.afdalah.headunit.R.drawable.ic_navigation, "Go", onClick = onGo)
+                MapChip(com.afdalah.headunit.R.drawable.ic_x, "Close", onClick = onClose)
+            }
         }
         if (list.isEmpty()) HuText("No prices for this brand in config", HuTheme.type.body, color = c.labelSecondary)
         list.forEach { p ->

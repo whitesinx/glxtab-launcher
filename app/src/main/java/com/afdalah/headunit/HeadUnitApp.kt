@@ -58,6 +58,7 @@ class HeadUnitApp : Application() {
     lateinit var inCardNav: InCardNavigation private set
     lateinit var restAreas: com.afdalah.headunit.nav.RestAreas private set
     lateinit var placeHistory: com.afdalah.headunit.nav.PlaceHistory private set
+    lateinit var wifiHistory: com.afdalah.headunit.system.WifiHistory private set
 
     /** Current trip for the trip bar and karaoke: in-card navigation first, else Google Maps' notification. */
     lateinit var guidance: StateFlow<NavGuidance?> private set
@@ -81,6 +82,8 @@ class HeadUnitApp : Application() {
         inCardNav = InCardNavigation(this)
         restAreas = com.afdalah.headunit.nav.RestAreas(this, scope)
         placeHistory = com.afdalah.headunit.nav.PlaceHistory(this)
+        wifiHistory = com.afdalah.headunit.system.WifiHistory(this)
+        scope.launch { wifiHistory.track(status.state) }
         guidance = combine(inCardNav.trip, notificationHub.guidance) { trip, maps ->
             trip?.guidance ?: maps
         }.stateIn(scope, SharingStarted.Eagerly, null)

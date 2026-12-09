@@ -60,5 +60,57 @@ class LockScreenService : AccessibilityService() {
 
         /** BACK to the focused window (used to back out of Google Maps so its pop-up closes). */
         fun back(): Boolean = instance?.performGlobalAction(GLOBAL_ACTION_BACK) ?: false
+
+        // Android's Wi-Fi panel (Settings.Panel.ACTION_WIFI), as One UI 5.1 lays it out: a Switch, then rows
+        // whose title TextView is the network name, and a Done button.
+
+        private fun settingsRoots(): List<AccessibilityNodeInfo> {
+            val s = instance ?: return emptyList()
+            return runCatching {
+                s.windows.mapNotNull { it.root }.filter { it.packageName?.toString() == "com.android.settings" }
+            }.getOrDefault(emptyList())
+        }
+
+        private fun all(root: AccessibilityNodeInfo): Sequence<AccessibilityNodeInfo> = sequence {
+            yield(root)
+            for (i in 0 until root.childCount) root.getChild(i)?.let { yieldAll(all(it)) }
+        }
+
+        /** Turns the panel's Wi-Fi switch on; true when it had to (Wi-Fi was off). */
+        fun wifiPanelSwitch(on: Boolean): Boolean {
+            val sw = settingsRoots().flatMap { all(it).toList() }.firstOrNull { it.className?.toString() == "android.widget.Switch" }
+                ?: return false
+            if (sw.isChecked == on) return false
+            return sw.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        }
+
+        /** Network names listed in the panel. */
+        fun wifiPanelNetworks(): Set<String> = settingsRoots().flatMap { all(it).toList() }
+            .filter { it.viewIdResourceName?.endsWith("/title") == true }
+            .mapNotNull { it.text?.toString() }
+            .filter { it != "Wi-Fi" }
+            .toSet()
+
+        /** Taps the panel row of network [ssid]. */
+        fun wifiPanelTap(ssid: String): Boolean {
+            val title = settingsRoots().flatMap { all(it).toList() }
+                .firstOrNull { it.viewIdResourceName?.endsWith("/title") == true && it.text?.toString() == ssid } ?: return false
+            return generateSequence(title) { it.parent }.firstOrNull { it.isClickable }?.performAction(AccessibilityNodeInfo.ACTION_CLICK) ?: false
+        }
+
+        /** Closes the panel with its Done button (or BACK). */
+        fun wifiPanelDone(): Boolean {
+            val done = settingsRoots().flatMap { all(it).toList() }.firstOrNull { it.viewIdResourceName?.endsWith("/done") == true }
+            return done?.performAction(AccessibilityNodeInfo.ACTION_CLICK) ?: back()
+        }
+
+        /** An app's window is on screen (e.g. Google Maps' pop-up in the map card); null when unknown. */
+        fun isShowing(pkg: String): Boolean? {
+            val s = instance ?: return null
+            return runCatching { s.windows.any { w -> w.root?.packageName?.toString() == pkg } }.getOrNull()
+        }
+
+        /** The app whose window has focus (e.g. Google Maps' pop-up), or null when unknown. */
+        fun focusedPackage(): String? = runCatching { instance?.rootInActiveWindow?.packageName?.toString() }.getOrNull()
     }
 }

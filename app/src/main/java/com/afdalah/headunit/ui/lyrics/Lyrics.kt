@@ -96,9 +96,9 @@ fun LyricsCard(actions: HeadUnitActions, modifier: Modifier) {
     val np by app.media.nowPlaying.collectAsStateWithLifecycle()
     val c = HuTheme.colors
     GlassPanel(modifier.huClickable(label = "Lyrics, open karaoke mode") { actions.openScreen(Screen.KARAOKE) }) {
-        Column(Modifier.fillMaxSize().padding(HuDimens.cardPadding), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.fillMaxSize().padding(HuDimens.cardPadding), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                HuIcon(R.drawable.ic_mic_vocal, null, size = HuDimens.iconSmall, tint = c.accent)
+                HuIcon(R.drawable.ic_mic_vocal, null, size = HuDimens.iconSmall, tint = c.labelSecondary)
                 HuText("Lyrics", HuTheme.type.headline, color = c.labelSecondary, maxLines = 1, modifier = Modifier.weight(1f))
                 HuIcon(R.drawable.ic_maximize_2, null, size = HuDimens.iconSmall, tint = c.labelSecondary)
             }
@@ -107,7 +107,7 @@ fun LyricsCard(actions: HeadUnitActions, modifier: Modifier) {
                     val pos by rememberPosition(np, 200L)
                     val idx = if (l.synced) Lrc.indexAt(l.lines, pos + LEAD_MS) else 0
                     val from = idx.coerceAtLeast(0)
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
                         l.lines.drop(from).filter { it.text.isNotBlank() }.take(3).forEachIndexed { i, line ->
                             val current = i == 0 && idx >= 0
                             HuText(
@@ -151,6 +151,8 @@ fun KaraokeScreen(actions: HeadUnitActions) {
     val view = LocalView.current
     var bounds by remember { mutableStateOf<Rect?>(null) }
     val overMaps = guidance != null && config.navigation.mapsInCard && canDrawOverlays(context)
+    // Mini camera: shown when karaoke opens (front camera); hidden until the header's camera button.
+    var camera by remember { mutableStateOf(true) }
 
     Box(
         Modifier.fillMaxSize().onGloballyPositioned { coords ->
@@ -165,15 +167,15 @@ fun KaraokeScreen(actions: HeadUnitActions) {
     ) {
         val b = bounds
         if (overMaps && b != null) {
-            OverlayWindow(b) { KaraokeContent(actions, opaque = true) }
+            OverlayWindow(b) { KaraokeContent(actions, opaque = true, camera = camera, onCamera = { camera = it }) }
         } else {
-            KaraokeContent(actions, opaque = false)
+            KaraokeContent(actions, opaque = false, camera = camera, onCamera = { camera = it })
         }
     }
 }
 
 @Composable
-private fun KaraokeContent(actions: HeadUnitActions, opaque: Boolean) {
+private fun KaraokeContent(actions: HeadUnitActions, opaque: Boolean, camera: Boolean, onCamera: (Boolean) -> Unit) {
     val app = LocalContext.current.app
     val lyrics by app.lyrics.lyrics.collectAsStateWithLifecycle()
     val np by app.media.nowPlaying.collectAsStateWithLifecycle()
@@ -194,7 +196,7 @@ private fun KaraokeContent(actions: HeadUnitActions, opaque: Boolean) {
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(c.background.copy(alpha = 0.35f), c.background.copy(alpha = 0.85f)))))
 
         Column(Modifier.fillMaxSize().padding(HuDimens.cardPadding)) {
-            KaraokeHeader(np, guidance, onClose = { actions.openScreen(Screen.DASHBOARD) })
+            KaraokeHeader(np, guidance, camera, onCamera = { onCamera(true) }, onClose = { actions.openScreen(Screen.DASHBOARD) })
             when (val l = lyrics) {
                 is Lyrics.Ready -> KaraokeLines(l.lines, l.synced, np, reduceMotion, Modifier.weight(1f))
                 else -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -203,11 +205,19 @@ private fun KaraokeContent(actions: HeadUnitActions, opaque: Boolean) {
             }
             if (np != null) KaraokeTransport(np!!)
         }
+        if (camera) {
+            KaraokeCamera(
+                songTitle = np?.title,
+                onHide = { onCamera(false) },
+                onMessage = actions.showHint,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(HuDimens.cardPadding),
+            )
+        }
     }
 }
 
 @Composable
-private fun KaraokeHeader(np: NowPlaying?, guidance: NavGuidance?, onClose: () -> Unit) {
+private fun KaraokeHeader(np: NowPlaying?, guidance: NavGuidance?, camera: Boolean, onCamera: () -> Unit, onClose: () -> Unit) {
     val c = HuTheme.colors
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
         Box(Modifier.size(84.dp).clip(HuShapes.artwork).background(c.fill), contentAlignment = Alignment.Center) {
@@ -219,6 +229,7 @@ private fun KaraokeHeader(np: NowPlaying?, guidance: NavGuidance?, onClose: () -
             np?.artist?.takeIf { it.isNotBlank() }?.let { HuText(it, HuTheme.type.body, color = c.labelSecondary, maxLines = 1) }
         }
         if (guidance != null) TurnChip(guidance)
+        if (!camera) CircleButton(R.drawable.ic_video, "Show camera", size = 84.dp, onClick = onCamera)
         CircleButton(R.drawable.ic_x, "Close karaoke", size = 84.dp, onClick = onClose)
     }
 }
@@ -234,9 +245,9 @@ private fun TurnChip(g: NavGuidance) {
             .background(c.background.copy(alpha = 0.85f))
             .border(1.dp, c.glassBorder, HuShapes.button)
             .semantics(mergeDescendants = true) { contentDescription = "Next turn: ${g.title} ${g.text}" }
-            .padding(horizontal = 18.dp, vertical = 10.dp),
+            .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         if (g.maneuver != null) {
             Image(g.maneuver, null, Modifier.size(52.dp), colorFilter = ColorFilter.tint(c.labelPrimary))
@@ -282,7 +293,7 @@ private fun KaraokeLines(lines: List<LyricLine>, synced: Boolean, np: NowPlaying
             state = list,
             // The scrolled-to line lands about a third of the way down.
             contentPadding = PaddingValues(top = maxHeight * 0.3f, bottom = maxHeight * 0.6f),
-            verticalArrangement = Arrangement.spacedBy(22.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp),
             userScrollEnabled = !synced,
             modifier = Modifier.fillMaxSize(),
         ) {
@@ -303,7 +314,7 @@ private fun KaraokeLines(lines: List<LyricLine>, synced: Boolean, np: NowPlaying
                     line.text.ifBlank { "♪" },
                     TextStyle(
                         fontFamily = Inter,
-                        fontWeight = if (current) FontWeight.ExtraBold else FontWeight.Bold,
+                        fontWeight = if (current) FontWeight.SemiBold else FontWeight.Medium,
                         fontSize = 48.sp, lineHeight = 58.sp, letterSpacing = (-0.5).sp,
                     ),
                     color = color,

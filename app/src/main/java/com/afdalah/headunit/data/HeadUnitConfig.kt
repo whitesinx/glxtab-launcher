@@ -18,7 +18,12 @@ data class HeadUnitConfig(
     val dock: List<DockApp> = DEFAULT_DOCK,
     val autoSwitch: AutoSwitchConfig = AutoSwitchConfig(),
     val notifications: NotificationConfig = NotificationConfig(),
-    /** Apps treated as video: blocked while moving. */
+    /**
+     * Video apps open while the car is moving (for passengers). False brings back the lock:
+     * "Video apps are available when parked". The driver must not watch (UU LLAJ).
+     */
+    val videoWhileMoving: Boolean = true,
+    /** Apps treated as video: opened in the area beside the sidebar; blocked while moving if videoWhileMoving is false. */
     val videoPackages: List<String> = listOf(
         "com.google.android.youtube",
         "com.netflix.mediaclient",

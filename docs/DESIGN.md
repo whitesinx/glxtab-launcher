@@ -7,10 +7,10 @@ Source of truth: `app/src/main/java/com/afdalah/headunit/ui/theme/`.
 |---|---|
 | Glanceable in < 2 s | 3 cards + dock, one primary value per card, ≤ 2 lines per item (`HuText` caps maxLines at 2) |
 | Large touch targets | `HuDimens.minTarget = 76dp`; transport buttons 88–104dp, call buttons 128dp; ≥ 16dp between targets |
-| Persistent sidebar | `Sidebar`: clock, mode pill, signal/BT/heat, speed, 3 recent apps, Home, Voice |
+| Persistent sidebar | `Sidebar`, three groups split by hairlines: clock, date, sunrise/sunset, Wi-Fi/BT/GPS (28dp), battery heat, mode pill; pinned apps as round glyph buttons (the app's themed-icon glyph, else a line icon); theme toggle and Home |
 | Dark first, high contrast | true-black background, dark by default; sidebar sun/moon toggle for light; high-contrast option |
-| One accent | `accentColor` in config, per-profile override, swatches in settings; `onAccent` picked by WCAG contrast |
-| Materials | translucent "glass" panels (fill + hairline border + top highlight) over a faint accent radial |
+| One accent, for the route | `accentColor` in config, per-profile override, swatches in settings; `onAccent` picked by WCAG contrast. The accent marks the route line, the car, the next turn and primary actions only; decorative and status icons use the label colours |
+| Materials | flat translucent panels (the theme style's fill + a hairline border), no sheen or gradient rim |
 | Continuous corners | `ContinuousRoundedShape`: superellipse corners starting at 1.528·r (like `.continuous`) |
 | SF Symbols-style icons | Lucide line icons (2px stroke, round caps) as vector drawables |
 | Uniform app icons | icons rendered full-bleed from adaptive layers, clipped to one 22.37% squircle mask |
@@ -39,8 +39,8 @@ and adds +100 font weight.
 ## Typography (Inter for SF Pro)
 | HIG style | iOS pt | Head Unit sp | Weight | Used for |
 |---|---|---|---|---|
-| largeTitle | 34 | 48 | Bold | speed, caller name, temperature |
-| title1 | 28 | 40 | Bold | screen titles |
+| largeTitle | 34 | 48 | SemiBold | speed, caller name, temperature |
+| title1 | 28 | 40 | SemiBold | screen titles |
 | title2 | 22 | 34 | SemiBold | "Available when parked", OBD values |
 | title3 | 20 | 28 | SemiBold | track title, clock |
 | headline | 17 | 24 | SemiBold | buttons, sender, setting rows |
@@ -48,7 +48,7 @@ and adds +100 font weight.
 | callout | 16 | 20 | Medium | metadata |
 | caption1 | 12 | 18 | Medium | smallest text (status, labels) |
 
-Tracking tightens with size (−0.02em at 48sp), approximating SF's optical sizes. The Standby clock (128sp
+Tracking tightens with size (−0.02em at 48sp), approximating SF's optical sizes. Every style uses tabular figures (`tnum`), so the clock, ETA and readings keep their width. Spacing sits on a 4dp grid. The Standby clock (128sp
 Light) is the one deliberate exception, because Standby is only shown when not driving.
 
 ## Shape

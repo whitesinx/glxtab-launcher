@@ -145,6 +145,26 @@ class AppRepository(
         }
     }
 
+    /**
+     * The app's one-colour themed-icon glyph (Android 13 `monochrome` layer) as an alpha mask, so it can be tinted to
+     * match the head unit's own icons; null when the app ships none.
+     */
+    suspend fun glyph(pkg: String, sizePx: Int): ImageBitmap? {
+        val key = "glyph:$pkg@$sizePx"
+        iconCache.get(key)?.let { return it }
+        if (android.os.Build.VERSION.SDK_INT < 33) return null
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val mono = (pm.getApplicationIcon(pkg) as? AdaptiveIconDrawable)?.monochrome ?: return@runCatching null
+                val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+                val inset = sizePx / 4
+                mono.setBounds(-inset, -inset, sizePx + inset, sizePx + inset)
+                mono.draw(Canvas(bmp))
+                bmp.asImageBitmap().also { iconCache.put(key, it) }
+            }.getOrNull()
+        }
+    }
+
     private fun renderFullBleed(d: Drawable, size: Int): Bitmap {
         val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)

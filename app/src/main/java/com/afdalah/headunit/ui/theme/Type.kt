@@ -59,14 +59,16 @@ private fun style(size: Int, weight: FontWeight, tracking: TextUnit) = TextStyle
     fontSize = size.sp,
     fontWeight = weight,
     letterSpacing = tracking,
+    // Tabular figures: clock, ETA, distances and readings keep their width as digits change.
+    fontFeatureSettings = "tnum",
     lineHeight = (size * 1.2f).sp,
 )
 
 fun huTypography(boldText: Boolean = false): HuTypography {
     fun w(normal: FontWeight) = if (boldText) FontWeight(minOf(normal.weight + 100, 800)) else normal
     return HuTypography(
-        largeTitle = style(48, w(FontWeight.Bold), (-0.02).em),
-        title1 = style(40, w(FontWeight.Bold), (-0.02).em),
+        largeTitle = style(48, w(FontWeight.SemiBold), (-0.02).em),
+        title1 = style(40, w(FontWeight.SemiBold), (-0.02).em),
         title2 = style(34, w(FontWeight.SemiBold), (-0.015).em),
         title3 = style(28, w(FontWeight.SemiBold), (-0.01).em),
         headline = style(24, w(FontWeight.SemiBold), (-0.005).em),

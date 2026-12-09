@@ -141,7 +141,7 @@ fun HuIcon(
     )
 }
 
-/** Card material per theme style: translucent fill, edge, highlight. */
+/** Card material: the theme style's translucent fill and a hairline edge (2dp in high contrast). */
 @Composable
 fun GlassPanel(
     modifier: Modifier = Modifier,
@@ -151,30 +151,8 @@ fun GlassPanel(
     val c = HuTheme.colors
     val hc = HuTheme.highContrast
     val border = if (hc) 2.dp else 1.dp
-    val material = when {
-        hc -> Modifier
-            .background(c.glassFill)
-            .background(Brush.verticalGradient(listOf(c.glassHighlight, Color.Transparent)))
-            .border(border, c.glassBorder, shape)
-        // Liquid Glass: sheen across the top-left, specular rim bright at the top and fading down.
-        c.style == ThemeStyle.GLASS -> Modifier
-            .background(c.glassFill)
-            .background(Brush.linearGradient(listOf(c.glassHighlight, Color.Transparent, c.glassHighlight.copy(alpha = c.glassHighlight.alpha * 0.4f))))
-            .border(
-                1.5.dp,
-                Brush.verticalGradient(listOf(c.glassBorder.copy(alpha = minOf(1f, c.glassBorder.alpha * 2.4f)), c.glassBorder.copy(alpha = c.glassBorder.alpha * 0.35f), c.glassBorder)),
-                shape,
-            )
-        // PS5: cool tinted card, lighter at the top, hairline edge.
-        c.style == ThemeStyle.PS5 -> Modifier
-            .background(Brush.verticalGradient(listOf(c.glassFill.copy(alpha = minOf(1f, c.glassFill.alpha + 0.12f)), c.glassFill)))
-            .background(Brush.verticalGradient(listOf(c.glassHighlight, Color.Transparent)))
-            .border(border, c.glassBorder, shape)
-        else -> Modifier
-            .background(c.glassFill)
-            .background(Brush.verticalGradient(listOf(c.glassHighlight, Color.Transparent)))
-            .border(border, c.glassBorder, shape)
-    }
+    // Flat material in every theme style: the style's fill plus a hairline edge. No sheen or gradient rim.
+    val material = Modifier.background(c.glassFill).border(border, c.glassBorder, shape)
     Box(modifier.clip(shape).then(material), content = content)
 }
 
@@ -198,7 +176,7 @@ fun TileButton(
             .clip(HuShapes.button)
             .background(bg.copy(alpha = if (enabled) bg.alpha else bg.alpha * 0.4f))
             .huClickable(label = label, enabled = enabled, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -273,15 +251,59 @@ fun HuSwitchRow(
 
 /** App icon in the uniform continuous-corner mask. */
 @Composable
-fun AppIcon(packageName: String, modifier: Modifier = Modifier, size: Dp = HuDimens.dockIcon) {
+fun AppIcon(packageName: String, modifier: Modifier = Modifier, size: Dp = HuDimens.dockIcon, greyscale: Boolean = false) {
     val context = LocalContext.current
     val px = with(LocalDensity.current) { size.roundToPx() }
     var bitmap by remember(packageName) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(packageName, px) { bitmap = context.app.apps.icon(packageName, px) }
     Box(modifier.size(size).clip(HuShapes.appIcon).background(HuTheme.colors.fill)) {
-        bitmap?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+        bitmap?.let {
+            Image(
+                it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
+                colorFilter = if (greyscale) GREYSCALE else null,
+            )
+        }
     }
 }
+
+/**
+ * An app shortcut drawn like the head unit's own buttons: a round [HuTheme] fill with a one-colour glyph, the app's
+ * themed-icon glyph when it has one, else a line icon for a known app, else its initial.
+ */
+@Composable
+fun AppGlyphButton(packageName: String, label: String, modifier: Modifier = Modifier, size: Dp = HuDimens.minTarget) {
+    val context = LocalContext.current
+    val c = HuTheme.colors
+    val glyphSize = size * 0.62f
+    val px = with(LocalDensity.current) { glyphSize.roundToPx() }
+    var glyph by remember(packageName) { mutableStateOf<ImageBitmap?>(null) }
+    var loaded by remember(packageName) { mutableStateOf(false) }
+    LaunchedEffect(packageName, px) {
+        glyph = context.app.apps.glyph(packageName, px)
+        loaded = true
+    }
+    Box(modifier.size(size).clip(HuShapes.pill).background(c.fill), contentAlignment = Alignment.Center) {
+        val g = glyph
+        val fallback = FALLBACK_GLYPHS[packageName]
+        when {
+            g != null -> Image(g, null, Modifier.size(glyphSize), colorFilter = ColorFilter.tint(c.labelPrimary))
+            !loaded -> Unit
+            fallback != null -> HuIcon(fallback, null, size = size * 0.42f, tint = c.labelPrimary)
+            else -> HuText(label.take(1).uppercase(), HuTheme.type.title3, maxLines = 1)
+        }
+    }
+}
+
+/** Line icons for the default shortcuts, used when the app ships no themed-icon glyph. */
+private val FALLBACK_GLYPHS = mapOf(
+    "com.netflix.mediaclient" to R.drawable.ic_clapperboard,
+    "com.google.android.youtube" to R.drawable.ic_tv_minimal_play,
+    "com.spotify.music" to R.drawable.ic_music,
+)
+
+private val GREYSCALE = androidx.compose.ui.graphics.ColorFilter.colorMatrix(
+    androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(0f) },
+)
 
 /** Shown in place of anything that is locked while the vehicle is moving. */
 @Composable

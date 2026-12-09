@@ -55,6 +55,7 @@
     "maxTextChars": 80,
     "blockedPackages": []
   },
+  "videoWhileMoving": true,
   "videoPackages": [
     "com.google.android.youtube",
     "com.netflix.mediaclient",
