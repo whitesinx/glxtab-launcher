@@ -48,6 +48,36 @@ data class NavigationConfig(
     val inCard: Boolean = true,
     /** Spoken prompts for in-card navigation. */
     val voice: Boolean = true,
+    /** Toll roads for in-card routes: "prefer" (default), "auto" (no preference) or "avoid". */
+    val tolls: String = "prefer",
+    /** The car's plate, e.g. "B 1234 XYZ": in-card routes avoid ganjil-genap roads when it may not use them. Empty: off. */
+    val plateNumber: String = "",
+    val oddEven: OddEvenConfig = OddEvenConfig(),
+    /** Keep in-card destinations (on the tablet only) and list the most used in Where to?. */
+    val history: Boolean = true,
+    /** Places whose name contains one of these words are never kept in the history. */
+    val privateWords: List<String> = listOf(
+        "spa", "massage", "pijat", "refleksi", "reflexology", "sauna", "bar", "pub", "lounge", "nightclub",
+        "night club", "club malam", "diskotek", "discotheque", "karaoke", "casino",
+    ),
+)
+
+/** Jakarta's odd-even plate rule (Pergub DKI 88/2019 and later changes); edit when the city changes it. */
+@Serializable
+data class OddEvenConfig(
+    /** Restricted hours on weekdays, local time, end exclusive. */
+    val hours: List<String> = listOf("06:00-10:00", "16:00-21:00"),
+    /** Dates the rule is off (public holidays), e.g. "2026-12-25". Weekends are always off. */
+    val holidays: List<String> = emptyList(),
+    /** Road names (or the distinctive part); a route road matches when its name contains one. */
+    val roads: List<String> = DEFAULT_ODD_EVEN_ROADS,
+)
+
+val DEFAULT_ODD_EVEN_ROADS = listOf(
+    "Medan Merdeka Barat", "Thamrin", "Sudirman", "Sisingamangaraja", "Panglima Polim", "Fatmawati",
+    "Suryopranoto", "Balikpapan", "Kyai Caringin", "Tomang Raya", "S. Parman", "Gatot Subroto", "Haryono",
+    "Rasuna Said", "Panjaitan", "Ahmad Yani", "A. Yani", "Pramuka", "Salemba Raya", "Kramat Raya", "Senen Raya",
+    "Gunung Sahari", "Gajah Mada", "Hayam Wuruk", "Majapahit", "Pintu Besar Selatan",
 )
 
 @Serializable

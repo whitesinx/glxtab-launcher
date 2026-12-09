@@ -20,6 +20,12 @@ data class Maneuver(
     val pre: String?,
     /** Index into [Route.points] where this maneuver happens. */
     val begin: Int,
+    /** Index into [Route.points] where the road after this maneuver ends (the next maneuver). */
+    val end: Int = begin,
+    /** Names of the road driven after this maneuver, e.g. ["Jalan Jenderal Sudirman"]. */
+    val streets: List<String> = emptyList(),
+    /** That road is a toll road. */
+    val toll: Boolean = false,
 )
 
 class Route(val points: List<LatLng>, val maneuvers: List<Maneuver>, val timeS: Double) {

@@ -46,6 +46,7 @@ import com.afdalah.headunit.ui.theme.HuDimens
 import com.afdalah.headunit.ui.theme.HuShapes
 import com.afdalah.headunit.ui.theme.HuTheme
 import java.text.SimpleDateFormat
+import kotlinx.coroutines.launch
 import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -170,17 +171,6 @@ private fun TripBar(speedKmh: Float?, moving: Boolean, actions: HeadUnitActions)
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            Row(
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.semantics(mergeDescendants = true) {
-                    contentDescription = speedKmh?.let { "Speed ${it.roundToInt()} kilometers per hour" } ?: "Speed unavailable"
-                },
-            ) {
-                HuText(speedKmh?.roundToInt()?.toString() ?: "—", HuTheme.type.largeTitle, maxLines = 1)
-                HuText("km/h", HuTheme.type.headline, color = c.labelSecondary, maxLines = 1, modifier = Modifier.padding(bottom = 6.dp))
-            }
-            BarDivider()
             val b = status.battery
             BarStat(
                 if (b.plugged) R.drawable.ic_battery_charging else R.drawable.ic_battery_medium,
@@ -189,15 +179,27 @@ private fun TripBar(speedKmh: Float?, moving: Boolean, actions: HeadUnitActions)
                 tint = if (b.plugged) c.green else c.labelPrimary,
             )
             BarDivider()
-            val outside by app.weather.outsideC.collectAsStateWithLifecycle()
-            BarStat(R.drawable.ic_sun_thermometer, outside?.let { "${it.roundToInt()}°C" } ?: "—", "Outside")
-            BarDivider()
+            val gps = com.afdalah.headunit.ui.components.rememberGps()
             BarStat(
-                R.drawable.ic_thermometer,
-                "${b.tempC.roundToInt()}°C",
-                if (b.overheating) "Tablet is hot" else "Tablet",
-                tint = if (b.overheating) c.orange else c.labelPrimary,
+                if (gps.state == com.afdalah.headunit.ui.components.Gps.State.OFF) R.drawable.ic_locate_off else R.drawable.ic_locate_fixed,
+                gps.value,
+                "GPS",
+                tint = when (gps.state) {
+                    com.afdalah.headunit.ui.components.Gps.State.FIX -> c.green
+                    com.afdalah.headunit.ui.components.Gps.State.SEARCHING -> c.orange
+                    com.afdalah.headunit.ui.components.Gps.State.OFF -> c.red
+                },
             )
+            // While navigating the arrival time needs the room: the tablet's temperature shows then only when it's hot.
+            if (guidance == null || b.overheating) {
+                BarDivider()
+                BarStat(
+                    R.drawable.ic_thermometer,
+                    "${b.tempC.roundToInt()}°C",
+                    if (b.overheating) "Tablet is hot" else "Tablet",
+                    tint = if (b.overheating) c.orange else c.labelPrimary,
+                )
+            }
             BarDivider()
             val aqi by app.weather.aqi.collectAsStateWithLifecycle()
             val air = aqi?.let(::aqiLevel)
@@ -226,6 +228,19 @@ private fun TripBar(speedKmh: Float?, moving: Boolean, actions: HeadUnitActions)
                 BarStat(R.drawable.ic_gauge, "—", "RPM (phase 2)")
             }
             if (g == null || g.eta.isBlank()) Spacer(Modifier.weight(1f))
+            // Google Maps navigating, or its window still in the map card: close it from here.
+            val mapsOpen by com.afdalah.headunit.system.GoogleMapsWindow.open.collectAsStateWithLifecycle()
+            val mapsNavigating = app.notificationHub.guidance.collectAsStateWithLifecycle().value != null
+            if (mapsOpen || mapsNavigating) {
+                val scope = androidx.compose.runtime.rememberCoroutineScope()
+                CircleButton(R.drawable.ic_x, "Close Google Maps", size = 84.dp) {
+                    scope.launch {
+                        if (!com.afdalah.headunit.system.GoogleMapsWindow.close(app)) {
+                            actions.showHint("Turn on the head unit's accessibility service to close Google Maps")
+                        }
+                    }
+                }
+            }
             // Always present (locked while moving) so targets never shift position.
             CircleButton(
                 if (moving) R.drawable.ic_lock else R.drawable.ic_layout_grid, "App Library", size = 84.dp,

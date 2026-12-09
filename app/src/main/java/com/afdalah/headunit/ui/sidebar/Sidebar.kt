@@ -53,6 +53,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
+import com.afdalah.headunit.ui.components.Gps
+import com.afdalah.headunit.ui.components.rememberGps
+import androidx.compose.runtime.mutableStateOf
 
 /** CarPlay-style persistent left sidebar: status, quick app switcher, home, voice. */
 @Composable
@@ -91,6 +94,7 @@ fun Sidebar(mode: Mode, moving: Boolean, speedKmh: Float?, actions: HeadUnitActi
                 size = HuDimens.iconSmall,
                 tint = if (bt.connected.isNotEmpty()) c.accent else c.labelSecondary,
             )
+            GpsStatus()
         }
         if (status.battery.overheating) {
             Row(
@@ -100,15 +104,6 @@ fun Sidebar(mode: Mode, moving: Boolean, speedKmh: Float?, actions: HeadUnitActi
                 HuIcon(R.drawable.ic_thermometer, "Battery hot", size = 26.dp, tint = c.orange)
                 HuText("${status.battery.tempC.roundToInt()}°", HuTheme.type.caption, color = c.orange, maxLines = 1)
             }
-        }
-        if (speedKmh != null) {
-            HuText(
-                "${speedKmh.roundToInt()} km/h",
-                HuTheme.type.callout,
-                color = if (moving) c.labelPrimary else c.labelSecondary,
-                maxLines = 1,
-                modifier = Modifier.semantics { contentDescription = "Speed ${speedKmh.roundToInt()} kilometers per hour" },
-            )
         }
 
         // Pinned shortcuts (Netflix, YouTube, Spotify by default), as many as fit. Long-press to change one.
@@ -234,3 +229,15 @@ private fun appLabel(context: android.content.Context, pkg: String) = runCatchin
     val pm = context.packageManager
     pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
 }.getOrDefault(pkg)
+
+/** GPS: accent with a live satellite fix, grey while searching, red crossed out when location is off or not allowed. */
+@Composable
+private fun GpsStatus() {
+    val c = HuTheme.colors
+    val gps = rememberGps()
+    when (gps.state) {
+        Gps.State.OFF -> HuIcon(R.drawable.ic_locate_off, gps.description, size = HuDimens.iconSmall, tint = c.red)
+        Gps.State.FIX -> HuIcon(R.drawable.ic_locate_fixed, gps.description, size = HuDimens.iconSmall, tint = c.accent)
+        Gps.State.SEARCHING -> HuIcon(R.drawable.ic_locate_fixed, gps.description, size = HuDimens.iconSmall, tint = c.labelSecondary)
+    }
+}

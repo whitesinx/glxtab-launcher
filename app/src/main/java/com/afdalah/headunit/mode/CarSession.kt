@@ -28,19 +28,8 @@ class CarSession(private val app: HeadUnitApp) {
         SystemActions.showDashboard(app)
     }
 
-    /**
-     * Google Maps' pop-up (in the map card) would otherwise float over One UI Home. Android lets no app close
-     * another app's visible window, but BACK does: focus Maps, then back out of route preview and the app.
-     * Runs under the goodbye screen (a non-focusable overlay), so none of this is visible.
-     */
-    private suspend fun closeMapsWindow() {
-        if (!LockScreenService.isEnabled || !SystemActions.openMaps(app)) return
-        delay(700)
-        repeat(3) {
-            LockScreenService.back()
-            delay(450)
-        }
-    }
+    /** Google Maps' pop-up (in the map card) would otherwise float over One UI Home; runs under the goodbye screen. */
+    private suspend fun closeMapsWindow() { com.afdalah.headunit.system.GoogleMapsWindow.closeWindow(app) }
 
     fun onCarDisconnected() {
         val mm = app.modeManager

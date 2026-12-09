@@ -35,7 +35,15 @@ class InCardNavigation(private val app: HeadUnitApp) {
     data class Place(val title: String, val subtitle: String, val lat: Double, val lng: Double)
 
     /** The active trip: route for the map, live progress and what the guidance chip shows. */
-    data class Trip(val destination: Place, val route: Route, val progress: Progress, val guidance: NavGuidance, val rerouting: Boolean = false)
+    data class Trip(
+        val destination: Place, val route: Route, val progress: Progress, val guidance: NavGuidance,
+        val rerouting: Boolean = false,
+        /** About the route, e.g. "Avoiding ganjil-genap roads". */
+        val notice: String? = null,
+    )
+
+    /** A route and what to tell the driver about it. */
+    private data class Planned(val route: Route, val notice: String?, val oddEvenLeft: Boolean = false)
 
     private val _trip = MutableStateFlow<Trip?>(null)
     val trip: StateFlow<Trip?> = _trip.asStateFlow()
@@ -45,6 +53,7 @@ class InCardNavigation(private val app: HeadUnitApp) {
     private val voice by lazy { VoiceGuide(app) }
     private val announcer = Announcer()
     private var job: Job? = null
+    private var notice: String? = null
 
     /** Address or place name -> up to [max] matches, preferring ones near the car. */
     suspend fun search(query: String, max: Int = 5): List<Place> = withContext(Dispatchers.IO) {
@@ -60,26 +69,62 @@ class InCardNavigation(private val app: HeadUnitApp) {
             found.orEmpty().map { a ->
                 val line = a.getAddressLine(0).orEmpty()
                 // The geocoder often names a place by its street address; then the typed name reads better.
-                val feature = a.featureName?.takeIf { it.isNotBlank() && !it.all(Char::isDigit) && !line.startsWith(it) }
+                // ...or by just its house number ("8", "No.8", "12A"): then too.
+                val feature = a.featureName?.takeIf { it.isNotBlank() && !HOUSE_NUMBER.matches(it.trim()) && !line.startsWith(it) }
                 val title = feature ?: if (found?.size == 1) query.trim() else line.substringBefore(',')
                 Place(title, line, a.latitude, a.longitude)
             }
         }.onFailure { Log.w("Geocoder failed", it) }.getOrDefault(emptyList())
     }
 
-    /** Routes from the car to [place] and starts guidance. Returns null on success, else a short reason. */
-    suspend fun navigateTo(place: Place): String? {
+    /**
+     * Routes from the car to [place] and starts guidance. Returns null on success, else a short reason.
+     * [remember]: add it to the place history (not for Home and Work, which have their own buttons).
+     */
+    suspend fun navigateTo(place: Place, remember: Boolean = true): String? {
         val here = app.driving.location.value ?: return "Waiting for GPS"
-        val route = try {
-            ValhallaClient.route(here.latLng, LatLng(place.lat, place.lng), here.headingOrNull)
+        val planned = try {
+            plan(here.latLng, LatLng(place.lat, place.lng), here.headingOrNull)
         } catch (e: ValhallaClient.RoutingException) {
             return e.message
         } catch (e: Exception) {
             Log.w("Routing failed", e)
             return "No network for routing"
         }
-        start(place, route, here)
+        start(place, planned, here)
+        val nav = app.configRepository.config.value.navigation
+        if (remember && nav.history) app.placeHistory.record(place.title, place.subtitle, place.lat, place.lng, nav.privateWords)
+        if (planned.oddEvenLeft) speak("This route uses a ganjil genap road.")
         return null
+    }
+
+    /**
+     * Asks Valhalla for a route with the toll preference, then, while the ganjil-genap rule applies to this car,
+     * re-asks up to three times without the listed roads it used. Keeps the last route if they can't all be avoided.
+     */
+    private suspend fun plan(from: LatLng, to: LatLng, heading: Float?): Planned {
+        val nav = app.configRepository.config.value.navigation
+        var options = ValhallaClient.Options(useTolls = ValhallaClient.useTolls(nav.tolls))
+        var route = ValhallaClient.route(from, to, heading, options)
+        val now = java.time.LocalDateTime.now(OddEven.JAKARTA)
+        if (!OddEven.restrictedDuring(now, route.timeS, nav.plateNumber, nav.oddEven)) return Planned(route, null)
+        var bad = OddEven.violations(route, nav.oddEven.roads)
+        if (bad.isEmpty()) return Planned(route, null)
+        Log.i("Ganjil-genap: route uses ${bad.size} restricted points, rerouting around them")
+        for (round in 1..3) {
+            val exclude = (options.exclude + bad).take(ValhallaClient.MAX_EXCLUDE)
+            if (exclude.size == options.exclude.size) break
+            options = options.copy(exclude = exclude)
+            route = try {
+                ValhallaClient.route(from, to, heading, options)
+            } catch (e: Exception) {
+                Log.w("Ganjil-genap reroute $round failed", e)
+                break
+            }
+            bad = OddEven.violations(route, nav.oddEven.roads)
+            if (bad.isEmpty()) return Planned(route, "Avoiding ganjil-genap roads")
+        }
+        return Planned(route, "Uses a ganjil-genap road · try Google Maps", oddEvenLeft = true)
     }
 
     /** Ends the trip (End button, arrival, car disconnected, leaving the head unit). */
@@ -88,11 +133,21 @@ class InCardNavigation(private val app: HeadUnitApp) {
         job = null
         _trip.value = null
         voice.stop()
+        quiet = false
     }
 
-    private fun start(place: Place, route: Route, here: Location) {
+    /**
+     * Google Maps is taking this trip over: stop talking but keep the route on the card until Maps navigates,
+     * so there is no gap. [quiet] false again resumes prompts (Maps didn't start).
+     */
+    var quiet = false
+        set(value) { field = value; if (value) voice.stop() }
+
+    private fun start(place: Place, planned: Planned, here: Location) {
         job?.cancel()
         announcer.reset()
+        val route = planned.route
+        notice = planned.notice
         val tracker = RouteTracker(route)
         publish(place, route, tracker.update(here.latLng))
         Log.i("In-card navigation to ${place.title}: ${shownDistance(route.lengthM)}, ${route.maneuvers.size} steps")
@@ -116,7 +171,7 @@ class InCardNavigation(private val app: HeadUnitApp) {
             if (offCount >= 4) {
                 offCount = 0
                 _trip.value = _trip.value?.copy(rerouting = true)
-                val fresh = runCatching { ValhallaClient.route(loc.latLng, LatLng(place.lat, place.lng), loc.headingOrNull) }
+                val fresh = runCatching { plan(loc.latLng, LatLng(place.lat, place.lng), loc.headingOrNull) }
                     .onFailure { Log.w("Reroute failed", it) }.getOrNull()
                 if (fresh != null) {
                     speak("Rerouting.")
@@ -135,7 +190,7 @@ class InCardNavigation(private val app: HeadUnitApp) {
     private fun stopCollecting(): Nothing = throw kotlinx.coroutines.CancellationException("trip ended")
 
     private fun speak(text: String?) {
-        if (text.isNullOrBlank() || !app.configRepository.config.value.navigation.voice) return
+        if (text.isNullOrBlank() || quiet || !app.configRepository.config.value.navigation.voice) return
         voice.speak(text)
     }
 
@@ -151,7 +206,7 @@ class InCardNavigation(private val app: HeadUnitApp) {
             maneuver = m?.let { icon(ManeuverIcons.forType(it.type)) },
             contentIntent = null,
         )
-        _trip.value = Trip(place, route, p, guidance)
+        _trip.value = Trip(place, route, p, guidance, notice = notice)
     }
 
     private val icons = HashMap<Int, ImageBitmap>()
@@ -160,7 +215,10 @@ class InCardNavigation(private val app: HeadUnitApp) {
         d.toBitmap(128, 128, Bitmap.Config.ARGB_8888).asImageBitmap()
     }
 
-    private companion object { const val OFF_ROUTE_M = 50.0 }
+    private companion object {
+        const val OFF_ROUTE_M = 50.0
+        val HOUSE_NUMBER = Regex("(?i)(no\\.?\\s*)?\\d+[a-z]?")
+    }
 }
 
 private val Location.latLng get() = LatLng(latitude, longitude)

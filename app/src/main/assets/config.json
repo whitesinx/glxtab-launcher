@@ -6,6 +6,8 @@
     "preferredApp": "google_maps",
     "inCard": true,
     "voice": true,
+    "tolls": "prefer",
+    "plateNumber": "",
     "home": {
       "label": "Home",
       "address": "[HOME_ADDRESS]"

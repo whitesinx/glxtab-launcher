@@ -196,6 +196,19 @@ launcher://mode/parked   launcher://mode/standby
   spoken prompts (English, platform text-to-speech) lower the music while they play. It reroutes after a few
   fixes more than 50 m off the route and ends on arrival, car disconnect or leaving the head unit.
   `navigation.inCard: false` restores the old behaviour (open Google Maps/Waze); `navigation.voice: false` mutes it.
+  `navigation.tolls`: `"prefer"` (default), `"auto"` or `"avoid"`. **Ganjil-genap**: set `navigation.plateNumber`
+  (e.g. `"B 1234 XYZ"`); on weekdays in the restricted hours, when today's date doesn't match the plate, routes avoid
+  the roads in `navigation.oddEven.roads` (matched by name, toll roads exempt; add holidays to
+  `navigation.oddEven.holidays`). The card says "Avoiding ganjil-genap roads", or warns when it can't.
+  **Google Maps** (during a trip) hands the destination to Google Maps for live traffic: the in-card route stays,
+  silent, until Maps is navigating in the card, then ends (if Maps hasn't started in 20 s the in-card trip carries on).
+  The **X** in the trip bar (shown while Maps navigates or its window is in the card) exits Maps navigation and closes
+  its window; closing the window needs the accessibility service (see below).
+- **Top places**: Where to? lists your 5 most used in-card destinations (kept only on the tablet; X forgets one,
+  Clear forgets all). Places whose name contains a word in `navigation.privateWords` (spa, massage, bar, karaoke, …)
+  are never kept; `navigation.history: false` turns the history off. Home and Work aren't added.
+- GPS: the trip bar shows it (green ±accuracy = fix, orange Searching, red Off; it replaced Outside temperature),
+  and so does the sidebar icon. While navigating, the tablet temperature shows only when the tablet is hot.
 - Google Maps navigation started elsewhere (e.g. by Gemini): the real Google Maps is shown as a window placed exactly
   over the map card. While Google Maps navigates, the real Google Maps is shown as a window placed exactly over the map card
   (One UI freeform window, opened with launch bounds; re-placed when you return to the dashboard). Starting

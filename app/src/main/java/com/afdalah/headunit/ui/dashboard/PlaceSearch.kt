@@ -32,6 +32,10 @@ import androidx.compose.ui.unit.dp
 import com.afdalah.headunit.R
 import com.afdalah.headunit.app
 import com.afdalah.headunit.nav.InCardNavigation.Place
+import com.afdalah.headunit.nav.PlaceHistory
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.afdalah.headunit.ui.components.HuIcon
 import com.afdalah.headunit.ui.components.HuText
 import com.afdalah.headunit.ui.components.huClickable
@@ -50,6 +54,7 @@ fun PlaceSearch(busy: Boolean, onPick: (Place) -> Unit, onClose: () -> Unit) {
     var results by remember { mutableStateOf<List<Place>?>(null) }
     var searching by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
+    val history by app.placeHistory.entries.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { focus.requestFocus() }
     val run: () -> Unit = {
         if (query.isNotBlank() && !searching) {
@@ -86,9 +91,10 @@ fun PlaceSearch(busy: Boolean, onPick: (Place) -> Unit, onClose: () -> Unit) {
         when {
             busy -> HuText("Finding route…", HuTheme.type.body, color = c.labelSecondary)
             searching -> HuText("Searching…", HuTheme.type.body, color = c.labelSecondary)
+            r == null && history.isNotEmpty() -> TopPlaces(history.take(5), onPick, onRemove = app.placeHistory::remove, onClear = app.placeHistory::clear)
             r == null -> HuText("Type a place or address, then Search", HuTheme.type.body, color = c.labelSecondary)
             r.isEmpty() -> HuText("Nothing found. Try adding the area, e.g. \"Grand Indonesia, Jakarta\"", HuTheme.type.body, color = c.labelSecondary)
-            else -> r.forEach { place ->
+            else -> r!!.forEach { place ->
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -107,6 +113,39 @@ fun PlaceSearch(busy: Boolean, onPick: (Place) -> Unit, onClose: () -> Unit) {
                     }
                 }
             }
+        }
+    }
+}
+
+/** Most used destinations: tap to go, X to forget one, Clear to forget all. */
+@Composable
+private fun TopPlaces(top: List<PlaceHistory.Entry>, onPick: (Place) -> Unit, onRemove: (PlaceHistory.Entry) -> Unit, onClear: () -> Unit) {
+    val c = HuTheme.colors
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        HuText("Top places", HuTheme.type.headline, color = c.labelSecondary, modifier = Modifier.weight(1f))
+        MapChip(R.drawable.ic_trash_2, "Clear", onClick = onClear)
+    }
+    top.forEach { e ->
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = HuDimens.minTarget)
+                .clip(HuShapes.button)
+                .background(c.fill)
+                .huClickable(label = "Navigate to ${e.title}") { onPick(Place(e.title, e.subtitle, e.lat, e.lng)) }
+                .padding(start = 20.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            HuIcon(R.drawable.ic_history, null, size = HuDimens.iconSmall, tint = c.accent)
+            Column(Modifier.weight(1f)) {
+                HuText(e.title, HuTheme.type.headline, maxLines = 1)
+                if (e.subtitle != e.title) HuText(e.subtitle, HuTheme.type.callout, color = c.labelSecondary, maxLines = 1)
+            }
+            Box(
+                Modifier.size(HuDimens.minTarget).clip(HuShapes.pill).huClickable(label = "Remove ${e.title} from history") { onRemove(e) },
+                contentAlignment = Alignment.Center,
+            ) { HuIcon(R.drawable.ic_x, null, size = HuDimens.iconSmall, tint = c.labelSecondary) }
         }
     }
 }

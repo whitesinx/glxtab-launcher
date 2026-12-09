@@ -21,6 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +41,7 @@ import com.afdalah.headunit.app
 import com.afdalah.headunit.data.Destination
 import com.afdalah.headunit.nav.InCardNavigation
 import com.afdalah.headunit.notifications.NavGuidance
+import com.afdalah.headunit.system.GoogleMapsWindow
 import com.afdalah.headunit.system.SystemActions
 import com.afdalah.headunit.ui.HeadUnitActions
 import com.afdalah.headunit.ui.components.GlassPanel
@@ -84,8 +86,13 @@ fun MapCard(moving: Boolean, actions: HeadUnitActions, modifier: Modifier) {
         if (!routing) scope.launch {
             routing = true
             val place = app.inCardNav.search(dest.address, max = 1).firstOrNull()?.copy(title = dest.label)
-            routing = false
-            if (place == null) actions.showHint("Can't find ${dest.label}: check its address in Settings") else goTo(place)
+            if (place == null) {
+                routing = false
+                actions.showHint("Can't find ${dest.label}: check its address in Settings")
+            } else {
+                app.inCardNav.navigateTo(place, remember = false)?.let { actions.showHint(it) }
+                routing = false
+            }
         }
     }
 
@@ -96,7 +103,7 @@ fun MapCard(moving: Boolean, actions: HeadUnitActions, modifier: Modifier) {
     val mapsInCard = config.navigation.mapsInCard
     val showMapsInCard: () -> Boolean = {
         val b = cardBounds
-        b != null && SystemActions.openMapsInBounds(context, b)
+        (b != null && SystemActions.openMapsInBounds(context, b)).also { if (it) GoogleMapsWindow.opened() }
     }
     LaunchedEffect(navigating, cardBounds, mapsInCard) {
         if (navigating && mapsInCard) showMapsInCard()
@@ -117,6 +124,38 @@ fun MapCard(moving: Boolean, actions: HeadUnitActions, modifier: Modifier) {
         onDispose { lifecycle.removeObserver(observer) }
     }
     val guiding = trip != null
+    // Hand the in-card trip to Google Maps (live traffic). The in-card route stays on the card, silent, until Maps
+    // reports navigation (its notification); then the in-card trip ends and Maps' window takes the card. If Maps
+    // hasn't started within 20 s, the in-card trip carries on.
+    var handingOff by remember { mutableStateOf(false) }
+    val switchToGoogleMaps: () -> Unit = {
+        val d = trip?.destination
+        if (d != null && !handingOff) {
+            if (SystemActions.navigateWithGoogleMaps(context, d.lat, d.lng, if (mapsInCard) cardBounds else null)) {
+                handingOff = true
+                app.inCardNav.quiet = true
+                GoogleMapsWindow.opened()
+            } else {
+                actions.showHint("Install Google Maps")
+            }
+        }
+    }
+    LaunchedEffect(handingOff, guidance != null, trip == null) {
+        when {
+            !handingOff -> Unit
+            trip == null -> handingOff = false // Ended meanwhile (End, arrival).
+            guidance != null -> {
+                app.inCardNav.stop()
+                handingOff = false
+            }
+            else -> {
+                delay(20_000)
+                handingOff = false
+                app.inCardNav.quiet = false
+                actions.showHint("Google Maps didn't start navigating")
+            }
+        }
+    }
 
     val openMaps: () -> Unit = {
         val g = guidance
@@ -163,10 +202,23 @@ fun MapCard(moving: Boolean, actions: HeadUnitActions, modifier: Modifier) {
                 g != null -> GuidanceChip(g, openMaps)
                 else -> MapChip(R.drawable.ic_search, if (routing) "Finding route…" else "Where to?", onClick = openMaps)
             }
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            t?.notice?.let { notice ->
+                Row(
+                    Modifier.clip(HuShapes.pill).background(c.background.copy(alpha = 0.88f))
+                        .padding(horizontal = 20.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    HuIcon(R.drawable.ic_triangle_alert, null, size = HuDimens.iconSmall, tint = c.accent)
+                    HuText(notice, HuTheme.type.callout, maxLines = 1)
+                }
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(HuDimens.targetSpacing)) {
                 val nav = config.navigation
                 if (t != null) {
                     MapChip(R.drawable.ic_x, "End") { app.inCardNav.stop() }
+                    MapChip(R.drawable.ic_navigation, if (handingOff) "Opening Google Maps…" else "Google Maps", onClick = switchToGoogleMaps)
                     HuText(t.guidance.eta, HuTheme.type.headline, maxLines = 1,
                         modifier = Modifier.align(Alignment.CenterVertically).clip(HuShapes.pill)
                             .background(c.background.copy(alpha = 0.88f)).padding(horizontal = 20.dp, vertical = 10.dp))
@@ -178,6 +230,7 @@ fun MapCard(moving: Boolean, actions: HeadUnitActions, modifier: Modifier) {
                             else DestinationChip(icon, dest, nav.preferredApp, actions)
                         }
                 }
+            }
             }
         }
         if (searching) PlaceSearch(busy = routing, onPick = goTo, onClose = { searching = false })

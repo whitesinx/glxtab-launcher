@@ -47,6 +47,20 @@ object SystemActions {
      */
     fun openInBounds(context: Context, pkg: String, bounds: Rect): Boolean {
         val intent = context.packageManager.getLaunchIntentForPackage(pkg) ?: return false
+        return startInBounds(context, intent, bounds)
+    }
+
+    /**
+     * Starts Google Maps turn-by-turn to a point: in [bounds] (the map card) as a pop-up window when given,
+     * else full screen. Used to hand an in-card trip over to Google Maps (live traffic).
+     */
+    fun navigateWithGoogleMaps(context: Context, lat: Double, lng: Double, bounds: Rect?): Boolean {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=$lat,$lng&mode=d")).setPackage(GOOGLE_MAPS)
+        return if (bounds != null) startInBounds(context, intent, bounds) else context.tryStart(intent)
+    }
+
+    private fun startInBounds(context: Context, intent: Intent, bounds: Rect): Boolean {
+        val pkg = intent.`package` ?: intent.component?.packageName
         // One UI pushes a pop-up window down by its drag-handle strip; ask for it that much higher so the window
         // lands exactly on the card (measured on the Tab S7: requested top 38 px -> placed at 65 px).
         val target = Rect(bounds).apply { offset(0, -POPUP_HANDLE_PX) }

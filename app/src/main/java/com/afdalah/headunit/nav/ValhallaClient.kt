@@ -30,15 +30,30 @@ object ValhallaClient {
 
     class RoutingException(message: String) : Exception(message)
 
+    /**
+     * [useTolls]: 0 avoids toll roads where it can, 0.5 is neutral, 1 prefers them.
+     * [exclude]: points on roads the route must not use (Valhalla drops the road each point lies on; at most 50).
+     */
+    data class Options(val useTolls: Double = 0.5, val exclude: List<LatLng> = emptyList())
+
+    const val MAX_EXCLUDE = 50
+
     /** [heading]: the car's direction of travel in degrees, so a reroute doesn't start with a U-turn. */
-    suspend fun route(from: LatLng, to: LatLng, heading: Float? = null): Route = gate.withLock {
+    suspend fun route(from: LatLng, to: LatLng, heading: Float? = null, options: Options = Options()): Route = gate.withLock {
         val wait = 1_100 - (System.currentTimeMillis() - lastRequestAt)
         if (wait > 0) delay(wait)
         lastRequestAt = System.currentTimeMillis()
-        withContext(Dispatchers.IO) { parse(post(body(from, to, heading))) }
+        withContext(Dispatchers.IO) { parse(post(body(from, to, heading, options))) }
     }
 
-    private fun body(from: LatLng, to: LatLng, heading: Float?) = buildJsonObject {
+    /** "prefer" / "avoid" / anything else (neutral) -> Valhalla's use_tolls. */
+    fun useTolls(setting: String): Double = when (setting.lowercase()) {
+        "prefer" -> 1.0
+        "avoid" -> 0.0
+        else -> 0.5
+    }
+
+    private fun body(from: LatLng, to: LatLng, heading: Float?, options: Options) = buildJsonObject {
         putJsonArray("locations") {
             addJsonObject {
                 put("lat", from.lat); put("lon", from.lng)
@@ -47,6 +62,10 @@ object ValhallaClient {
             addJsonObject { put("lat", to.lat); put("lon", to.lng) }
         }
         put("costing", "auto")
+        putJsonObject("costing_options") { putJsonObject("auto") { put("use_tolls", options.useTolls) } }
+        if (options.exclude.isNotEmpty()) putJsonArray("exclude_locations") {
+            options.exclude.take(MAX_EXCLUDE).forEach { p -> addJsonObject { put("lat", p.lat); put("lon", p.lng) } }
+        }
         putJsonObject("directions_options") { put("units", "kilometers"); put("language", "en-US") }
     }.toString()
 
@@ -76,7 +95,7 @@ object ValhallaClient {
         val trip = json.decodeFromString<RouteBody>(text).trip
         val leg = trip.legs.firstOrNull() ?: throw RoutingException("No route found")
         val maneuvers = leg.maneuvers.map {
-            Maneuver(it.type, it.instruction, it.alert, it.pre, it.begin)
+            Maneuver(it.type, it.instruction, it.alert, it.pre, it.begin, it.end, it.streets, it.toll)
         }
         return Route(decodePolyline6(leg.shape), maneuvers, trip.summary.time)
     }
@@ -92,5 +111,8 @@ object ValhallaClient {
         @SerialName("verbal_transition_alert_instruction") val alert: String? = null,
         @SerialName("verbal_pre_transition_instruction") val pre: String? = null,
         @SerialName("begin_shape_index") val begin: Int = 0,
+        @SerialName("end_shape_index") val end: Int = 0,
+        @SerialName("street_names") val streets: List<String> = emptyList(),
+        val toll: Boolean = false,
     )
 }
