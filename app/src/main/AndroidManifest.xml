@@ -27,6 +27,9 @@
     <!-- Optional, granted over ADB only (./gradlew grantSecureSettings). -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
+    <!-- Granted over ADB only: lets the hotspot button count connected devices from `dumpsys wifi`. -->
+    <uses-permission android:name="android.permission.DUMP"
+        tools:ignore="ProtectedPermissions" />
 
     <queries>
         <intent>
