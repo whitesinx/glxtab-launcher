@@ -54,3 +54,7 @@ Pair with `adb pair <ip>:<pair-port> <code>`, then `adb connect <ip>:<adb-port>`
   Flight mode on, Bluetooth back on at disconnect; only SIM can't be switched off), hotspot button in the bottom
   bar with a small QR code (commit 650549d). `airplane_mode_radios=cell,nfc,wimax` set over adb so Wi-Fi stays on.
   Not tested on the device: the car flow and the hotspot switch; no QR until hotspotName/Password are in config.json.
+- 1.0.10 (versionCode 11), 10 Dec 2026: hotspot state from its interface (`swlan0`; One UI doesn't send
+  WIFI_AP_STATE_CHANGED to apps), connected-device count badge from `dumpsys wifi` (DUMP granted over adb), switch
+  tapped once then the interface watched (a second tap flipped it back off). Hotspot name/password are in the
+  tablet's config.json only. Tested over adb: off and on each ~1 s, QR shows. Not seen: the badge with a device on.
