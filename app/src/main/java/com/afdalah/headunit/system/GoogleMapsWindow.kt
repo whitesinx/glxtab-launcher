@@ -22,6 +22,28 @@ object GoogleMapsWindow {
     fun opened() { _open.value = true }
 
     /**
+     * Google Maps keeps one task, and Android keeps an existing pop-up's size when Maps is opened again; so a
+     * window left from a smaller card would stay small. A moment after opening Maps in [card], check its window;
+     * if it doesn't fill the card, close the pop-up and open Maps again ([reopen]), which then fits.
+     */
+    suspend fun fitToCard(card: android.graphics.Rect, reopen: () -> Boolean) {
+        delay(1_400)
+        val w = LockScreenService.windowBounds(SystemActions.GOOGLE_MAPS) ?: return
+        val fits = kotlin.math.abs(w.width() - card.width()) < FIT_PX && kotlin.math.abs(w.height() - card.height()) < FIT_PX &&
+            kotlin.math.abs(w.left - card.left) < FIT_PX
+        if (fits) return
+        Log.i("Google Maps: window $w does not fit the card $card; reopening")
+        if (!LockScreenService.closePopup(SystemActions.GOOGLE_MAPS)) {
+            Log.w("Google Maps: could not close the old pop-up")
+            return
+        }
+        delay(700)
+        if (reopen()) opened()
+    }
+
+    private const val FIT_PX = 48
+
+    /**
      * Whether a Maps window is on screen, from the accessibility service (falls back to what the head unit
      * remembers). Polled by the trip bar's close button.
      */

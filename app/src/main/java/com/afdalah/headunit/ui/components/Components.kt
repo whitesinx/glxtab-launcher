@@ -177,7 +177,7 @@ fun TileButton(
             .background(bg.copy(alpha = if (enabled) bg.alpha else bg.alpha * 0.4f))
             .huClickable(label = label, enabled = enabled, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         HuIcon(icon, null, tint = fg)
@@ -226,7 +226,7 @@ fun HuSwitchRow(
 ) {
     val c = HuTheme.colors
     val track by animateColorAsState(if (checked) c.green else c.fill, HuMotion.fade(HuTheme.reduceMotion), label = "track")
-    val knob by animateDpAsState(if (checked) 30.dp else 0.dp, HuMotion.spring(HuTheme.reduceMotion), label = "knob")
+    val knob by animateDpAsState(if (checked) 28.dp else 0.dp, HuMotion.spring(HuTheme.reduceMotion), label = "knob")
     Row(
         modifier
             .defaultMinSize(minHeight = HuDimens.minTarget)
@@ -243,7 +243,7 @@ fun HuSwitchRow(
             if (subtitle != null) HuText(subtitle, HuTheme.type.caption, color = c.labelSecondary)
         }
         Spacer(Modifier.width(16.dp))
-        Box(Modifier.size(width = 72.dp, height = 42.dp).clip(HuShapes.pill).background(track).padding(3.dp)) {
+        Box(Modifier.size(width = 72.dp, height = 44.dp).clip(HuShapes.pill).background(track).padding(4.dp)) {
             Box(Modifier.offset(x = knob).size(36.dp).clip(HuShapes.pill).background(Color.White))
         }
     }

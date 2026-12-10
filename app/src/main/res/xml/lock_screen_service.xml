@@ -3,4 +3,5 @@
     android:description="@string/lock_service_description"
     android:accessibilityFlags="flagDefault|flagRetrieveInteractiveWindows"
     android:canRetrieveWindowContent="true"
+    android:canPerformGestures="true"
     android:notificationTimeout="0" />

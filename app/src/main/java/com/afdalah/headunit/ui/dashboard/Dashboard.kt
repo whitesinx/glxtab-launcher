@@ -1,5 +1,13 @@
 package com.afdalah.headunit.ui.dashboard
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import com.afdalah.headunit.ui.theme.HuMotion
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -63,31 +71,73 @@ fun Dashboard(moving: Boolean, speedKmh: Float?, actions: HeadUnitActions) {
         Modifier.fillMaxSize().padding(HuDimens.gutter),
         verticalArrangement = Arrangement.spacedBy(HuDimens.gutter),
     ) {
-        // Nothing playing: Now Playing and Lyrics fold into one strip and the map takes the full width.
+        // Nothing playing, or music paused for over 10 s: Now Playing and Lyrics fold into one strip and the map takes
+        // the full width. Resuming unfolds them at once.
         val app = LocalContext.current.app
-        val idle = app.media.nowPlaying.collectAsStateWithLifecycle().value == null &&
-            app.notificationHub.listenerConnected.collectAsStateWithLifecycle().value
-        if (idle) {
-            Row(
-                Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min),
-                horizontalArrangement = Arrangement.spacedBy(HuDimens.gutter),
-            ) {
-                NowPlayingCard(moving, actions, Modifier.weight(1f).fillMaxHeight())
-                LyricsIdle(Modifier.weight(1f).fillMaxHeight())
-            }
-            MapCard(moving, actions, Modifier.weight(1f).fillMaxWidth())
-        } else {
-            Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(HuDimens.gutter)) {
-                Column(Modifier.weight(0.92f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(HuDimens.gutter)) {
-                    NowPlayingCard(moving, actions, Modifier.weight(1f).fillMaxWidth())
-                    LyricsCard(actions, Modifier.weight(1f).fillMaxWidth())
+        val np = app.media.nowPlaying.collectAsStateWithLifecycle().value
+        val paused = np != null && !np.isPlaying
+        var pausedLong by remember { mutableStateOf(false) }
+        LaunchedEffect(paused) {
+            pausedLong = false
+            if (paused) { kotlinx.coroutines.delay(PAUSE_FOLD_MS); pausedLong = true }
+        }
+        val idleNow = (np == null && app.notificationHub.listenerConnected.collectAsStateWithLifecycle().value) ||
+            (paused && pausedLong)
+        // While Google Maps' pop-up sits in the map card the layout holds still: Android can't resize Maps' window,
+        // so the card must not change size under it.
+        val mapsInCard = com.afdalah.headunit.system.GoogleMapsWindow.open.collectAsStateWithLifecycle().value ||
+            app.notificationHub.guidance.collectAsStateWithLifecycle().value != null
+        val heldIdle = remember(mapsInCard) { idleNow }
+        val idle = if (mapsInCard) heldIdle else idleNow
+        // The three cards glide between the two arrangements (0 = music layout, 1 = folded strip and wide map); their
+        // contents cross-fade meanwhile.
+        val reduce = HuTheme.reduceMotion
+        val fold by animateFloatAsState(if (idle) 1f else 0f, HuMotion.layout(reduce), label = "fold")
+        // The map doesn't resize frame by frame (a live map redrawn every frame stutters): it takes its new size at
+        // once, under the gliding cards, and fades in.
+        val mapFade = remember { androidx.compose.animation.core.Animatable(1f) }
+        val firstLayout = remember { mutableStateOf(true) }
+        LaunchedEffect(idle) {
+            if (firstLayout.value) { firstLayout.value = false; return@LaunchedEffect }
+            if (!reduce) { mapFade.snapTo(0f); mapFade.animateTo(1f, androidx.compose.animation.core.tween(320, delayMillis = 80)) }
+        }
+        val strip = HuDimens.minTarget + HuDimens.cardPadding * 2
+        androidx.compose.ui.layout.Layout(
+            content = {
+                MapCard(moving, actions, Modifier.fillMaxSize().graphicsLayer { alpha = mapFade.value })
+                NowPlayingCard(moving, actions, Modifier.fillMaxSize(), folded = idle)
+                AnimatedContent(idle, Modifier.fillMaxSize(), transitionSpec = { HuMotion.swap(reduce) }, label = "lyrics") { f ->
+                    if (f) LyricsIdle(Modifier.fillMaxSize(), paused = np != null) else LyricsCard(actions, Modifier.fillMaxSize())
                 }
-                MapCard(moving, actions, Modifier.weight(1.25f).fillMaxHeight())
+            },
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+        ) { parts, box ->
+            val w = box.maxWidth
+            val h = box.maxHeight
+            val g = HuDimens.gutter.roundToPx()
+            val s = strip.roundToPx()
+            val left = ((w - g) * 0.92f / 2.17f).roundToInt() // Music column : map = 0.92 : 1.25.
+            val top = (h - g) / 2
+            val half = (w - g) / 2
+            // x, y, width, height of the map, Now Playing and Lyrics: music layout → folded. The map (drawn first,
+            // under the cards) jumps; the cards glide.
+            val from = listOf(intArrayOf(left + g, 0, w - left - g, h), intArrayOf(0, 0, left, top), intArrayOf(0, top + g, left, h - top - g))
+            val to = listOf(intArrayOf(0, s + g, w, h - s - g), intArrayOf(0, 0, half, s), intArrayOf(half + g, 0, w - half - g, s))
+            val rects = from.indices.map { i ->
+                val t = if (i == 0) (if (idle) 1f else 0f) else fold
+                IntArray(4) { k -> (from[i][k] + (to[i][k] - from[i][k]) * t).roundToInt() }
             }
+            val placed = parts.mapIndexed { i, p ->
+                p.measure(androidx.compose.ui.unit.Constraints.fixed(rects[i][2].coerceAtLeast(0), rects[i][3].coerceAtLeast(0)))
+            }
+            layout(w, h) { placed.forEachIndexed { i, p -> p.place(rects[i][0], rects[i][1]) } }
         }
         TripBar(speedKmh, moving, actions)
     }
 }
+
+/** How long music stays paused before the dashboard folds Now Playing and Lyrics and widens the map. */
+private const val PAUSE_FOLD_MS = 10_000L
 
 @Composable
 internal fun CardHeader(icon: Int, title: String) {
@@ -101,7 +151,7 @@ internal fun CardHeader(icon: Int, title: String) {
 
 /** The Lyrics card folded to one row while nothing plays (same height as the folded Now Playing). */
 @Composable
-private fun LyricsIdle(modifier: Modifier) {
+private fun LyricsIdle(modifier: Modifier, paused: Boolean = false) {
     val c = HuTheme.colors
     GlassPanel(modifier) {
         Row(
@@ -110,23 +160,27 @@ private fun LyricsIdle(modifier: Modifier) {
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             HuIcon(R.drawable.ic_mic_vocal, null, size = HuDimens.iconSmall, tint = c.labelSecondary)
-            HuText("Lyrics appear when music plays", HuTheme.type.headline, color = c.labelSecondary, maxLines = 1)
+            HuText(if (paused) "Lyrics return when it plays" else "Lyrics appear when music plays", HuTheme.type.headline, color = c.labelSecondary, maxLines = 1)
         }
     }
 }
 
 
 @Composable
-private fun NowPlayingCard(moving: Boolean, actions: HeadUnitActions, modifier: Modifier) {
+private fun NowPlayingCard(moving: Boolean, actions: HeadUnitActions, modifier: Modifier, folded: Boolean = false) {
     val context = LocalContext.current
     val app = context.app
     val np by app.media.nowPlaying.collectAsStateWithLifecycle()
     val hasAccess by app.notificationHub.listenerConnected.collectAsStateWithLifecycle()
     val config by app.configRepository.config.collectAsStateWithLifecycle()
     val c = HuTheme.colors
+    val reduce = HuTheme.reduceMotion
     GlassPanel(modifier) {
+        // 0 nothing playing (strip), 1 paused (strip), 2 no access, 3 the full player; each change cross-fades.
+        val kind = when { np == null && hasAccess -> 0; np != null && folded -> 1; np == null -> 2; else -> 3 }
+        AnimatedContent(kind, Modifier.fillMaxSize(), transitionSpec = { HuMotion.swap(reduce) }, contentAlignment = Alignment.CenterStart, label = "nowPlaying") { k ->
         val current = np
-        if (current == null && hasAccess) {
+        if (k == 0 && current == null) {
             // One row: what's (not) playing and the way to start music.
             Row(
                 Modifier.fillMaxWidth().padding(HuDimens.cardPadding),
@@ -147,6 +201,28 @@ private fun NowPlayingCard(moving: Boolean, actions: HeadUnitActions, modifier: 
                         HuIcon(R.drawable.ic_play, null, size = HuDimens.iconSmall, tint = c.labelPrimary)
                         HuText("Open ${music.label}", HuTheme.type.headline, maxLines = 1)
                     }
+                }
+            }
+        } else if (k == 1 && current != null) {
+            // Paused: one row with the track and Play; playing again unfolds the card.
+            Row(
+                Modifier.fillMaxWidth().padding(HuDimens.cardPadding),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                HuIcon(R.drawable.ic_music, null, size = HuDimens.iconSmall, tint = c.labelSecondary)
+                val line = listOf(current.title.ifBlank { current.appLabel }, current.artist).filter { it.isNotBlank() }.joinToString(" · ")
+                HuText(line, HuTheme.type.headline, color = c.labelSecondary, maxLines = 1,
+                    modifier = Modifier.weight(1f).huClickable(label = "Open ${current.appLabel}") { app.media.openApp() })
+                Row(
+                    Modifier.height(HuDimens.minTarget).clip(HuShapes.button).background(c.fill)
+                        .huClickable(label = "Play") { app.media.playPause() }
+                        .padding(horizontal = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    HuIcon(R.drawable.ic_play, null, size = HuDimens.iconSmall, tint = c.labelPrimary)
+                    HuText("Play", HuTheme.type.headline, maxLines = 1)
                 }
             }
         } else if (current == null) {
@@ -172,6 +248,7 @@ private fun NowPlayingCard(moving: Boolean, actions: HeadUnitActions, modifier: 
         } else {
             NowPlayingContent(current, onOpen = { app.media.openApp() }, onPrev = app.media::previous, onPlayPause = app.media::playPause, onNext = app.media::next)
         }
+        }
     }
 }
 
@@ -194,7 +271,7 @@ private fun NowPlayingContent(np: NowPlaying, onOpen: () -> Unit, onPrev: () -> 
                     HuIcon(R.drawable.ic_music, null, size = HuDimens.iconLarge, tint = c.labelSecondary)
                 }
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 HuText(np.title.ifBlank { np.appLabel }, HuTheme.type.title3)
                 if (np.artist.isNotBlank()) HuText(np.artist, HuTheme.type.body, color = c.labelSecondary, maxLines = 1)
                 HuText(np.appLabel, HuTheme.type.caption, color = c.labelSecondary, maxLines = 1)
@@ -207,7 +284,7 @@ private fun NowPlayingContent(np: NowPlaying, onOpen: () -> Unit, onPrev: () -> 
                 if (np.isPlaying) R.drawable.ic_pause else R.drawable.ic_play,
                 if (np.isPlaying) "Pause" else "Play",
                 size = HuDimens.transportButton,
-                background = c.accent, tint = c.onAccent,
+                background = c.labelPrimary, tint = c.background, // Off-white on dark (dark on light); blue is the route's.
                 onClick = onPlayPause,
             )
             CircleButton(R.drawable.ic_skip_forward, "Next track", size = 88.dp, enabled = np.canSkipNext, onClick = onNext)
@@ -232,47 +309,20 @@ private fun TripBar(speedKmh: Float?, moving: Boolean, actions: HeadUnitActions)
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            // Stats spread across the room left of the buttons, so there is no empty band.
+            // Left: the trip's arrival (and RPM, phase 2). Right: every button in one group, Home first.
+            // Battery, GPS and temperature live in the sidebar.
             val g = guidance
             Row(
                 Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                horizontalArrangement = Arrangement.spacedBy(32.dp),
             ) {
-                val b = status.battery
-                BarStat(
-                    if (b.plugged) R.drawable.ic_battery_charging else R.drawable.ic_battery_medium,
-                    "${b.level}%",
-                    if (b.plugged) "Charging" else "Battery",
-                    tint = if (b.plugged) c.green else c.labelPrimary,
-                )
-                BarDivider()
-                val gps = com.afdalah.headunit.ui.components.rememberGps()
-                BarStat(
-                    if (gps.state == com.afdalah.headunit.ui.components.Gps.State.OFF) R.drawable.ic_locate_off else R.drawable.ic_locate_fixed,
-                    gps.value,
-                    "GPS",
-                    tint = when (gps.state) {
-                        com.afdalah.headunit.ui.components.Gps.State.FIX -> c.green
-                        com.afdalah.headunit.ui.components.Gps.State.SEARCHING -> c.orange
-                        com.afdalah.headunit.ui.components.Gps.State.OFF -> c.red
-                    },
-                )
-                // While navigating the arrival time needs the room: the tablet's temperature shows then only when it's hot.
-                if (guidance == null || b.overheating) {
-                    BarDivider()
-                    BarStat(
-                        R.drawable.ic_thermometer,
-                        "${b.tempC.roundToInt()}°C",
-                        if (b.overheating) "Tablet is hot" else "Tablet",
-                        tint = if (b.overheating) c.orange else c.labelPrimary,
-                    )
-                }
-                // AQI sits under the map's weather pill.
-                if (g != null && g.eta.isNotBlank()) {
-                    BarDivider()
-                    BarStat(R.drawable.ic_clock_3, g.eta, "Arrival")
-                }
+                val eta = g?.eta?.takeIf { it.isNotBlank() }
+                val lastEta = remember { mutableStateOf("") }.apply { if (eta != null) value = eta }.value // Kept while it leaves.
+                AnimatedVisibility(
+                    eta != null, Modifier.weight(1f, fill = false), // Gets the room it needs.
+                    enter = HuMotion.enterRow(HuTheme.reduceMotion), exit = HuMotion.exitRow(HuTheme.reduceMotion),
+                ) { BarStat(R.drawable.ic_clock_3, lastEta, "Arrival") }
                 if (config.obd.enabled) {
                     BarDivider()
                     BarStat(R.drawable.ic_gauge, "—", "RPM (phase 2)")
@@ -284,8 +334,10 @@ private fun TripBar(speedKmh: Float?, moving: Boolean, actions: HeadUnitActions)
                 while (true) { com.afdalah.headunit.system.GoogleMapsWindow.refresh(); kotlinx.coroutines.delay(1_500) }
             }
             val mapsNavigating = app.notificationHub.guidance.collectAsStateWithLifecycle().value != null
-            if (mapsOpen || mapsNavigating) {
-                val scope = androidx.compose.runtime.rememberCoroutineScope()
+            // Buttons that come and go (Close Maps, Bluetooth) or change width (Wi-Fi's name) sit at the group's left
+            // end, so nothing to their right ever moves: Home keeps the far-right corner, always.
+            val scope = androidx.compose.runtime.rememberCoroutineScope()
+            AnimatedVisibility(mapsOpen || mapsNavigating, enter = HuMotion.enterRow(HuTheme.reduceMotion), exit = HuMotion.exitRow(HuTheme.reduceMotion)) {
                 CircleButton(R.drawable.ic_x, "Close Google Maps", size = 84.dp) {
                     scope.launch {
                         if (!com.afdalah.headunit.system.GoogleMapsWindow.close(app)) {
@@ -296,13 +348,14 @@ private fun TripBar(speedKmh: Float?, moving: Boolean, actions: HeadUnitActions)
             }
             BluetoothButton(actions)
             WifiButton(actions)
-            // App Library and Settings open while driving too (the owner's choice).
-            CircleButton(
-                R.drawable.ic_layout_grid, "App Library", size = 84.dp,
-            ) { actions.openScreen(Screen.LIBRARY) }
+            val mode = app.modeManager.state.collectAsStateWithLifecycle().value.mode
+            val settings by app.modeManager.settings.collectAsStateWithLifecycle()
+            com.afdalah.headunit.ui.sidebar.ThemeToggle(mode, dark = settings.darkTheme, size = 84.dp) { app.modeManager.setDarkTheme(it) }
+            // Settings opens while driving too (the owner's choice). App Library lives in the sidebar with the apps.
             CircleButton(
                 R.drawable.ic_settings, "Settings", size = 84.dp,
             ) { actions.openScreen(Screen.SETTINGS) }
+            CircleButton(R.drawable.ic_house, "Dashboard", size = 84.dp, onClick = actions.goHome)
         }
     }
 }
@@ -381,11 +434,12 @@ private fun BluetoothButton(actions: HeadUnitActions) {
         hidden = false
         if (connected) { kotlinx.coroutines.delay(10_000); hidden = true }
     }
-    if (connected && hidden) return
+    AnimatedVisibility(!(connected && hidden), enter = HuMotion.enterRow(HuTheme.reduceMotion), exit = HuMotion.exitRow(HuTheme.reduceMotion)) {
     ConnectButton(
         icon = when { connected -> R.drawable.ic_bluetooth_connected; bt.enabled || busy -> R.drawable.ic_bluetooth; else -> R.drawable.ic_bluetooth_off },
         name = if (connected) bt.connected.first() else null,
         connected = connected, busy = busy, what = "Bluetooth",
+        pulse = connected, // Connected: no name, the green icon pulses until the button leaves.
     ) {
         if (connected) com.afdalah.headunit.system.BluetoothConnector.openSettings(app)
         else scope.launch {
@@ -397,13 +451,26 @@ private fun BluetoothButton(actions: HeadUnitActions) {
             }
         }
     }
+    }
 }
 
 /** A stadium the height of the round buttons: icon, plus the connected name (or "Connecting…") under it. */
 @Composable
-private fun ConnectButton(icon: Int, name: String?, connected: Boolean, busy: Boolean, what: String, onClick: () -> Unit) {
+private fun ConnectButton(icon: Int, name: String?, connected: Boolean, busy: Boolean, what: String, pulse: Boolean = false, onClick: () -> Unit) {
     val c = HuTheme.colors
-    val label = when { busy -> "Connecting…"; connected -> name; else -> null }
+    val label = when { busy -> "Connecting…"; connected && !pulse -> name; else -> null }
+    val reduce = HuTheme.reduceMotion
+    val beat = if (pulse && !reduce) {
+        androidx.compose.animation.core.rememberInfiniteTransition(label = "pulse").animateFloat(
+            initialValue = 1f, targetValue = 0.35f, animationSpec =
+            androidx.compose.animation.core.infiniteRepeatable(
+                androidx.compose.animation.core.tween(900, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                androidx.compose.animation.core.RepeatMode.Reverse,
+            ),
+            label = "beat",
+        ).value
+    } else 1f
+    val tint by animateColorAsState(if (connected) c.green else c.labelSecondary, HuMotion.fade(HuTheme.reduceMotion), label = "connectTint")
     Column(
         Modifier
             .height(84.dp)
@@ -422,7 +489,8 @@ private fun ConnectButton(icon: Int, name: String?, connected: Boolean, busy: Bo
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
     ) {
-        HuIcon(icon, null, size = HuDimens.iconSmall, tint = if (connected) c.green else c.labelSecondary)
+        HuIcon(icon, null, size = HuDimens.iconSmall, tint = tint,
+            modifier = Modifier.graphicsLayer { alpha = beat; scaleX = 0.9f + 0.1f * beat; scaleY = scaleX })
         if (label != null) HuText(label, HuTheme.type.caption, color = if (connected) c.labelPrimary else c.labelSecondary, maxLines = 1)
     }
 }

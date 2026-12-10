@@ -76,29 +76,20 @@ fun Sidebar(mode: Mode, moving: Boolean, speedKmh: Float?, actions: HeadUnitActi
             .padding(vertical = 24.dp, horizontal = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // Three groups, split by hairlines: time and mode, apps, controls (theme, home). Wi-Fi and Bluetooth live
-        // in the bottom bar, GPS in its stats.
+        // Three groups, split by hairlines: time and mode, apps, the tablet's state (battery, GPS, temperature).
+        // Home, theme, Wi-Fi and Bluetooth live in the bottom bar.
         Clock()
-
-        if (status.battery.overheating) {
-            Spacer(Modifier.height(12.dp))
-            Row(
-                Modifier.clip(HuShapes.pill).background(c.orange.copy(alpha = 0.2f)).padding(horizontal = 12.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                HuIcon(R.drawable.ic_thermometer, "Battery hot", size = STATUS_ICON, tint = c.orange)
-                HuText("${status.battery.tempC.roundToInt()}°", HuTheme.type.caption, color = c.orange, maxLines = 1)
-            }
-        }
 
         Spacer(Modifier.height(16.dp))
         ModePill(mode, onTap = actions.toggleDebug, onLongPress = actions.openModeMenu)
 
         SidebarDivider()
-        // Pinned shortcuts (Netflix, YouTube, Spotify by default), as many as fit. Long-press to change one.
+        // Pinned shortcuts (Netflix, YouTube, Spotify by default), as many as fit, then App Library. Long-press a
+        // shortcut to change it.
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            val count = ((maxHeight.value + 14) / (HuDimens.minTarget.value + 14)).toInt().coerceIn(0, settings.sidebarApps.size)
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            val fit = ((maxHeight.value + 12) / (HuDimens.minTarget.value + 12)).toInt()
+            val count = (fit - 1).coerceIn(0, settings.sidebarApps.size) // One place kept for App Library.
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 settings.sidebarApps.take(count).forEachIndexed { slot, pkg ->
                     if (app.apps.isInstalled(pkg)) {
                         val label = appLabel(context, pkg)
@@ -117,19 +108,44 @@ fun Sidebar(mode: Mode, moving: Boolean, speedKmh: Float?, actions: HeadUnitActi
                         }
                     }
                 }
+                CircleButton(R.drawable.ic_layout_grid, "App Library", size = HuDimens.minTarget) { actions.openScreen(Screen.LIBRARY) }
             }
         }
 
         SidebarDivider()
-        // Controls: theme, then Home. Excluded from the system back gesture so the left edge doesn't eat taps.
-        Column(
-            Modifier.systemGestureExclusion(),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            ThemeToggle(mode, dark = settings.darkTheme) { app.modeManager.setDarkTheme(it) }
-            CircleButton(R.drawable.ic_house, "Dashboard", size = 88.dp, onClick = actions.goHome)
+        // The tablet's state, stacked: icon, value, label. Colour only when it means something.
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            val b = status.battery
+            SideStat(
+                if (b.plugged) R.drawable.ic_battery_charging else R.drawable.ic_battery_medium,
+                "${b.level}%", if (b.plugged) "Charging" else "Battery",
+                tint = if (b.plugged) c.green else c.labelPrimary,
+            )
+            val gps = rememberGps()
+            SideStat(
+                if (gps.state == Gps.State.OFF) R.drawable.ic_locate_off else R.drawable.ic_locate_fixed,
+                gps.value, "GPS",
+                tint = when (gps.state) { Gps.State.FIX -> c.green; Gps.State.SEARCHING -> c.orange; Gps.State.OFF -> c.red },
+            )
+            SideStat(
+                R.drawable.ic_thermometer, "${b.tempC.roundToInt()}°C", if (b.overheating) "Hot" else "Tablet",
+                tint = if (b.overheating) c.orange else c.labelPrimary,
+            )
         }
+    }
+}
+
+@Composable
+private fun SideStat(icon: Int, value: String, label: String, tint: androidx.compose.ui.graphics.Color) {
+    Column(
+        Modifier.semantics(mergeDescendants = true) {},
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        HuIcon(icon, null, size = STATUS_ICON, tint = tint)
+        // The icon carries the state's colour; the figure stays primary, so no stat shouts.
+        HuText(value, HuTheme.type.headline, maxLines = 1, textAlign = TextAlign.Center)
+        HuText(label, HuTheme.type.caption, color = HuTheme.colors.labelSecondary, maxLines = 1, textAlign = TextAlign.Center)
     }
 }
 
@@ -138,12 +154,12 @@ private val STATUS_ICON = 28.dp
 /** Hairline between the sidebar's groups, with equal space above and below. */
 @Composable
 private fun SidebarDivider() {
-    Box(Modifier.padding(vertical = 20.dp).width(56.dp).height(1.dp).background(HuTheme.colors.glassBorder))
+    Box(Modifier.padding(vertical = 16.dp).width(56.dp).height(1.dp).background(HuTheme.colors.glassBorder))
 }
 
 /** Dark/light switch. Night Drive and Standby are always dark, so it is dimmed there. */
 @Composable
-private fun ThemeToggle(mode: Mode, dark: Boolean, onChange: (Boolean) -> Unit) {
+internal fun ThemeToggle(mode: Mode, dark: Boolean, size: androidx.compose.ui.unit.Dp = HuDimens.minTarget, onChange: (Boolean) -> Unit) {
     val alwaysDark = mode == Mode.NIGHT || mode == Mode.STANDBY
     CircleButton(
         icon = if (dark || alwaysDark) R.drawable.ic_moon else R.drawable.ic_sun,
@@ -152,7 +168,7 @@ private fun ThemeToggle(mode: Mode, dark: Boolean, onChange: (Boolean) -> Unit) 
             dark -> "Dark mode on. Switch to light mode"
             else -> "Light mode on. Switch to dark mode"
         },
-        size = HuDimens.minTarget,
+        size = size,
         enabled = !alwaysDark,
     ) { onChange(!dark) }
 }

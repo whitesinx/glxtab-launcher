@@ -7,7 +7,7 @@ Source of truth: `app/src/main/java/com/afdalah/headunit/ui/theme/`.
 |---|---|
 | Glanceable in < 2 s | 3 cards + dock, one primary value per card, ≤ 2 lines per item (`HuText` caps maxLines at 2) |
 | Large touch targets | `HuDimens.minTarget = 76dp`; transport buttons 88–104dp, call buttons 128dp; ≥ 16dp between targets |
-| Persistent sidebar | `Sidebar`, three groups split by hairlines: clock, date, mode pill (battery-heat badge when hot); pinned apps as round line-icon buttons; theme toggle and Home. Wi-Fi/Bluetooth are stadium buttons in the bottom bar |
+| Persistent sidebar | `Sidebar`, three groups split by hairlines: clock, date, mode pill; pinned apps as round line-icon buttons, then App Library; battery, GPS and tablet temperature stacked (icon, value, label). the bottom bar keeps the trip's arrival on its left and the buttons on its right (Close Maps, Bluetooth and Wi-Fi stadiums, theme, Settings, Home; Home fixed in the far-right corner). The play button is off-white: blue belongs to the route |
 | Dark first, high contrast | true-black background, dark by default; sidebar sun/moon toggle for light; high-contrast option |
 | One accent, for the route | `accentColor` in config, per-profile override, swatches in settings; `onAccent` picked by WCAG contrast. The accent marks the route line, the car, the next turn and primary actions only; decorative and status icons use the label colours |
 | Map | the dark map (OpenFreeMap fiord) is shifted to neutral greys to match the chrome; places use one marker (24dp disc, kind colour, white line glyph) with 13sp regular grey labels |

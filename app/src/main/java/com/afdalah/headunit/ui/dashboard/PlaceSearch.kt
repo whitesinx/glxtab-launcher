@@ -133,7 +133,7 @@ private fun TopPlaces(top: List<PlaceHistory.Entry>, onPick: (Place) -> Unit, on
                 .clip(HuShapes.button)
                 .background(c.fill)
                 .huClickable(label = "Navigate to ${e.title}") { onPick(Place(e.title, e.subtitle, e.lat, e.lng)) }
-                .padding(start = 20.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                .padding(start = 20.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {

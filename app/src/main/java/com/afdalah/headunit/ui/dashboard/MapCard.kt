@@ -1,5 +1,11 @@
 package com.afdalah.headunit.ui.dashboard
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import com.afdalah.headunit.ui.theme.HuMotion
 import android.graphics.Rect
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -119,7 +125,10 @@ fun MapCard(moving: Boolean, actions: HeadUnitActions, modifier: Modifier) {
         (b != null && SystemActions.openMapsInBounds(context, b)).also { if (it) GoogleMapsWindow.opened() }
     }
     LaunchedEffect(navigating, cardBounds, mapsInCard) {
-        if (navigating && mapsInCard) showMapsInCard()
+        if (navigating && mapsInCard) {
+            kotlinx.coroutines.delay(300) // Let the card settle first (the dashboard animates its layout).
+            showMapsInCard()
+        }
     }
 
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -144,10 +153,15 @@ fun MapCard(moving: Boolean, actions: HeadUnitActions, modifier: Modifier) {
     val switchToGoogleMaps: () -> Unit = {
         val d = trip?.destination
         if (d != null && !handingOff) {
-            if (SystemActions.navigateWithGoogleMaps(context, d.lat, d.lng, if (mapsInCard) cardBounds else null)) {
+            val bounds = if (mapsInCard) cardBounds else null
+            if (SystemActions.navigateWithGoogleMaps(context, d.lat, d.lng, bounds)) {
                 handingOff = true
                 app.inCardNav.quiet = true
                 GoogleMapsWindow.opened()
+                // An old Maps pop-up keeps its old size: if it doesn't fill the card, close it and start again.
+                if (bounds != null) scope.launch {
+                    GoogleMapsWindow.fitToCard(bounds) { SystemActions.navigateWithGoogleMaps(context, d.lat, d.lng, bounds) }
+                }
             } else {
                 actions.showHint("Install Google Maps")
             }
@@ -210,10 +224,14 @@ fun MapCard(moving: Boolean, actions: HeadUnitActions, modifier: Modifier) {
         Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
             val t = trip
             val g = t?.guidance ?: guidance
+            val reduce = HuTheme.reduceMotion
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                // Search row, turn-by-turn or rerouting: each change cross-fades.
+                val topKind = when { t?.rerouting == true -> 0; g != null -> 1; else -> 2 }
+                AnimatedContent(topKind, transitionSpec = { HuMotion.swap(reduce) }, label = "mapTop") { k ->
                 when {
-                    t?.rerouting == true -> MapChip(R.drawable.ic_refresh_cw, "Rerouting…") {}
-                    g != null -> GuidanceChip(g, openMaps)
+                    k == 0 -> MapChip(R.drawable.ic_refresh_cw, "Rerouting…") {}
+                    k == 1 && g != null -> GuidanceChip(g, openMaps)
                     else -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         MapChip(R.drawable.ic_search, if (routing) "Finding route…" else "Where to?", onClick = openMaps)
                         // Beside it, the 2 most used destinations: one tap to go (also while driving: no typing).
@@ -225,6 +243,7 @@ fun MapCard(moving: Boolean, actions: HeadUnitActions, modifier: Modifier) {
                             }
                         }
                     }
+                }
                 }
                 // Weather (here: when rain starts or stops; on a trip: at the destination on arrival) and air quality.
                 WeatherPillView(t, Modifier.align(Alignment.End))
@@ -241,9 +260,10 @@ fun MapCard(moving: Boolean, actions: HeadUnitActions, modifier: Modifier) {
                     HuText(notice, HuTheme.type.callout, maxLines = 1)
                 }
             }
+            AnimatedContent(t != null, transitionSpec = { HuMotion.swap(reduce) }, label = "mapBottom") { onTrip ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(HuDimens.targetSpacing)) {
                 val nav = config.navigation
-                if (t != null) {
+                if (onTrip && t != null) {
                     MapChip(R.drawable.ic_x, "End") { app.inCardNav.stop() }
                     MapChip(R.drawable.ic_navigation, if (handingOff) "Opening Google Maps…" else "Google Maps", onClick = switchToGoogleMaps)
                     // Plain text, not another pill; a soft shadow in the background colour keeps it legible on the map.
@@ -265,8 +285,11 @@ fun MapCard(moving: Boolean, actions: HeadUnitActions, modifier: Modifier) {
                 }
             }
             }
+            }
         }
-        if (searching) PlaceSearch(busy = routing, onPick = goTo, onClose = { searching = false })
+        AnimatedVisibility(searching, enter = HuMotion.enterPop(HuTheme.reduceMotion), exit = HuMotion.exitPop(HuTheme.reduceMotion)) {
+            PlaceSearch(busy = routing, onPick = goTo, onClose = { searching = false })
+        }
     }
 }
 
@@ -287,7 +310,7 @@ private fun GuidanceChip(g: NavGuidance, onClick: () -> Unit) {
         if (g.maneuver != null) {
             Image(g.maneuver, null, Modifier.size(64.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(c.labelPrimary))
         } else {
-            HuIcon(R.drawable.ic_navigation, null, size = 48.dp, tint = c.accent)
+            HuIcon(R.drawable.ic_navigation, null, size = 48.dp, tint = c.labelPrimary)
         }
         Column(Modifier.weight(1f)) {
             HuText(g.title, HuTheme.type.title2, maxLines = 1)
@@ -379,8 +402,10 @@ private fun WeatherPillView(trip: InCardNavigation.Trip?, modifier: Modifier) {
     if (pill == null && aqi == null) return
     var detail by remember { mutableStateOf(false) }
     LaunchedEffect(detail) { if (detail) { kotlinx.coroutines.delay(6_000); detail = false } }
+    val reduce = HuTheme.reduceMotion
     Row(
         modifier
+            .animateContentSize(HuMotion.spring(HuTheme.reduceMotion)) // Short ↔ detail text resizes smoothly.
             .widthIn(max = 520.dp)
             .height(HuDimens.minTarget)
             .clip(HuShapes.pill)
@@ -396,7 +421,11 @@ private fun WeatherPillView(trip: InCardNavigation.Trip?, modifier: Modifier) {
         if (pill != null) {
             HuIcon(weatherIcon(pill), null, size = HuDimens.iconSmall, tint = c.labelPrimary)
             val text = if (detail) pill.detail else pill.short
-            if (text != null) HuText(text, HuTheme.type.callout, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+            if (text != null) {
+                AnimatedContent(text, Modifier.weight(1f, fill = false), transitionSpec = { HuMotion.swap(reduce) }, label = "weatherText") {
+                    HuText(it, HuTheme.type.callout, maxLines = 1)
+                }
+            }
         }
         // Air quality as the pill's second half; colour only when it matters (orange/red bands).
         if (aqi != null) {

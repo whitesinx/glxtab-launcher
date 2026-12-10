@@ -1,5 +1,7 @@
 package com.afdalah.headunit.ui.dashboard
 
+import androidx.compose.animation.AnimatedVisibility
+import com.afdalah.headunit.ui.theme.HuMotion
 import android.annotation.SuppressLint
 import android.location.Location
 import androidx.compose.foundation.background
@@ -287,27 +289,29 @@ fun NavMap(
 
     Box(modifier.onSizeChanged { if (it.height > 0) height = it.height }) {
         AndroidView(factory = { view }, modifier = Modifier.fillMaxSize())
-        if (free && hasFix) {
-            Box(Modifier.align(Alignment.CenterEnd).padding(16.dp)) {
-                MapChip(R.drawable.ic_locate_fixed, "Recenter") { recenter++ }
-            }
+        val reduce = HuTheme.reduceMotion
+        AnimatedVisibility(free && hasFix, Modifier.align(Alignment.CenterEnd).padding(16.dp), enter = HuMotion.enterPop(reduce), exit = HuMotion.exitPop(reduce)) {
+            MapChip(R.drawable.ic_locate_fixed, "Recenter") { recenter++ }
         }
-        fuelCard?.let { place ->
+        val shownCard = remember { mutableStateOf(fuelCard) }.apply { if (fuelCard != null) value = fuelCard }.value // Kept while it leaves.
+        AnimatedVisibility(fuelCard != null, Modifier.align(Alignment.BottomStart).padding(16.dp), enter = HuMotion.enterPop(reduce), exit = HuMotion.exitPop(reduce)) {
+        shownCard?.let { place ->
             if (place.subtitle == "SPBU") {
                 FuelPriceCard(
                     place.title, prices,
                     onGo = { fuelCard = null; onNavigate(place) },
                     onClose = { fuelCard = null },
-                    modifier = Modifier.align(Alignment.BottomStart).padding(16.dp),
+                    modifier = Modifier,
                 )
             } else {
                 PlaceCard(
                     place,
                     onGo = { fuelCard = null; onNavigate(place) },
                     onClose = { fuelCard = null },
-                    modifier = Modifier.align(Alignment.BottomStart).padding(16.dp),
+                    modifier = Modifier,
                 )
             }
+        }
         }
         // Required attribution for OpenFreeMap / OpenMapTiles / OpenStreetMap. Shown when the map appears, then folded
         // into an (i) after 5 s (OSM's attribution guidelines allow this for apps); tapping (i) shows it again.
@@ -320,7 +324,7 @@ fun NavMap(
                     HuTheme.type.caption,
                     color = c.labelSecondary,
                     maxLines = 1,
-                    modifier = Modifier.padding(6.dp)
+                    modifier = Modifier.padding(8.dp)
                         .clip(HuShapes.pill).background(Color.Black.copy(alpha = 0.25f)).padding(horizontal = 8.dp, vertical = 2.dp),
                 )
             } else {

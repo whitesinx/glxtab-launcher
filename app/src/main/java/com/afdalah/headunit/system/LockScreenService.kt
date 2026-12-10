@@ -143,6 +143,69 @@ class LockScreenService : AccessibilityService() {
             return done?.performAction(AccessibilityNodeInfo.ACTION_CLICK) ?: back()
         }
 
+        /** Screen bounds of [pkg]'s windows on screen, largest first (a pop-up's content, then its handle strip). */
+        private fun windowRects(pkg: String): List<android.graphics.Rect> {
+            val s = instance ?: return emptyList()
+            return runCatching {
+                s.windows.filter { it.root?.packageName?.toString() == pkg }
+                    .map { w -> android.graphics.Rect().also { w.getBoundsInScreen(it) } }
+                    .sortedByDescending { it.width() * it.height() }
+            }.getOrDefault(emptyList())
+        }
+
+        /** Screen bounds of [pkg]'s main window (e.g. Google Maps' pop-up), or null when it isn't on screen. */
+        fun windowBounds(pkg: String): android.graphics.Rect? = windowRects(pkg).firstOrNull()
+
+        /** A tap at screen point ([x], [y]). */
+        suspend fun tap(x: Float, y: Float): Boolean {
+            val s = instance ?: return false
+            val path = android.graphics.Path().apply { moveTo(x, y) }
+            val gesture = android.accessibilityservice.GestureDescription.Builder()
+                .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, 60))
+                .build()
+            return kotlinx.coroutines.suspendCancellableCoroutine { cont ->
+                val ok = s.dispatchGesture(gesture, object : GestureResultCallback() {
+                    override fun onCompleted(g: android.accessibilityservice.GestureDescription?) { if (cont.isActive) cont.resumeWith(Result.success(true)) }
+                    override fun onCancelled(g: android.accessibilityservice.GestureDescription?) { if (cont.isActive) cont.resumeWith(Result.success(false)) }
+                }, null)
+                if (!ok && cont.isActive) cont.resumeWith(Result.success(false))
+            }
+        }
+
+        /**
+         * Closes [pkg]'s One UI pop-up window with the pop-up's own close button: a tap on the handle at its top
+         * shows a button bar (… minimise, full screen, close), and close ends the window and its task, so the next
+         * launch gets a fresh window at the bounds asked for. True when the window is gone.
+         */
+        suspend fun closePopup(pkg: String): Boolean {
+            val s = instance ?: return false
+            val rects = windowRects(pkg)
+            val r = rects.firstOrNull() ?: return true
+            val density = s.resources.displayMetrics.density
+            // The handle is its own small window above the content; tap it, else the content's top edge.
+            val handle = rects.drop(1).firstOrNull { it.width() * it.height() * 20 < r.width() * r.height() }
+            if (handle != null) tap(handle.exactCenterX(), handle.exactCenterY()) else tap(r.exactCenterX(), r.top + density)
+            delay(600)
+            // The bar's close button: by its description when the bar is readable, else at its place on One UI 5.1
+            // (the last of six buttons, centred on the window: +111dp across, 11dp down from its top; measured).
+            val close = runCatching {
+                s.windows.filter { it.root?.packageName?.toString() != pkg }.mapNotNull { it.root }.flatMap { all(it).toList() }
+                    .firstOrNull { n ->
+                        val d = n.contentDescription?.toString().orEmpty()
+                        val b = android.graphics.Rect().also { n.getBoundsInScreen(it) }
+                        d.equals("Close", ignoreCase = true) && b.top < r.top + 80 * density && b.centerX() in r.left..r.right
+                    }
+            }.getOrNull()
+            if (close?.performAction(AccessibilityNodeInfo.ACTION_CLICK) != true) {
+                tap(r.exactCenterX() + 111 * density, r.top + 11 * density)
+            }
+            repeat(10) {
+                delay(200)
+                if (windowBounds(pkg) == null) return true
+            }
+            return false
+        }
+
         /** An app's window is on screen (e.g. Google Maps' pop-up in the map card); null when unknown. */
         fun isShowing(pkg: String): Boolean? {
             val s = instance ?: return null

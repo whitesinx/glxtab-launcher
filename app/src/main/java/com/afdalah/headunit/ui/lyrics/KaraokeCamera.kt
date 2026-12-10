@@ -244,7 +244,7 @@ private fun RecordButton(recording: Boolean, enabled: Boolean, onClick: () -> Un
     ) {
         Box(
             Modifier
-                .size(if (recording) 28.dp else 54.dp)
+                .size(if (recording) 28.dp else 56.dp)
                 .clip(if (recording) HuShapes.artwork else HuShapes.pill)
                 .background(Color(0xFFFF3B30).copy(alpha = if (enabled) 1f else 0.4f)),
         )

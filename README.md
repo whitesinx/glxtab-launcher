@@ -195,14 +195,22 @@ launcher://mode/parked   launcher://mode/standby
   arrival time. Tap for one line of detail ("Light rain 16:00–18:00 · 80% · 31°"). The same pill ends with the air
   quality (US AQI; orange or red only when it's unhealthy). The pill leads with the weather word:
   "Rain in 40 min", "Rain 16:00", "Dry from 17:00", "Rain at arrival 01:49".
-- With nothing playing, Now Playing and Lyrics fold into one strip across the top and the map takes the full width.
+- With nothing playing, or music paused for over 10 s, Now Playing and Lyrics fold into one strip across the top and
+  the map takes the full width. Paused, the strip shows the track and **Play**; playing again unfolds them at once.
+  While Google Maps sits in the map card the layout holds still.
+- Changes move instead of jumping: Now Playing and Lyrics glide between the two layouts (~0.5 s) while their
+  contents cross-fade; the map takes its new size at once under them and fades in (a live map resized every frame stutters);
+  trip-bar buttons and stats slide in and out; place cards, Recenter and search fade in on the map. With One UI's
+  "Remove animations" on, everything switches instantly.
 - Bluetooth button (bottom bar, beside Wi-Fi): not connected, tap to connect. The head unit opens Bluetooth settings,
   turns Bluetooth on if it's off, and taps paired devices, most used first (minutes connected, kept in
-  `bluetooth-history.json`), then One UI's order, up to 3, waiting 10 s for each; then it goes back. Connected: green
-  with the device's name, and the button hides itself after 10 s (it comes back when the device disconnects).
-- The sidebar holds only the clock and date, the mode pill, the battery-heat badge, pinned apps (line icons), the
-  dark/light toggle and Home. Wi-Fi and Bluetooth are in the bottom bar, GPS in its stats.
-- Wi-Fi button (bottom bar, beside App Library). Connected: a green icon with the network's name; tap to open
+  `bluetooth-history.json`), then One UI's order, up to 3, waiting 10 s for each; then it goes back. Connected: the
+  green icon pulses (no name) for 10 s, then the button slides away (it comes back when the device disconnects).
+- The sidebar holds the clock and date, the mode pill, pinned apps (line icons) then App Library, and at its foot
+  the tablet's state: battery, GPS and tablet temperature (orange when hot). The bottom bar holds the trip's arrival
+  time on the left and the buttons on the right: Close Maps, Bluetooth, Wi-Fi, dark/light, Settings, Home. Home
+  always sits in the far-right corner: buttons that come and go or change width are at the group's left end.
+- Wi-Fi button (bottom bar, beside dark/light). Connected: a green icon with the network's name; tap to open
   Android's Wi-Fi panel and change network. Not connected: tap to join. The head unit opens the Wi-Fi panel, turns
   Wi-Fi on if it's off, and taps the most used network in range (minutes connected, kept in `wifi-history.json` on
   the tablet), then closes the panel once connected. Only networks the tablet has been on before are tapped, so no
@@ -233,14 +241,17 @@ launcher://mode/parked   launcher://mode/standby
   `navigation.oddEven.holidays`). The card says "Avoiding ganjil-genap roads", or warns when it can't.
   **Google Maps** (during a trip) hands the destination to Google Maps for live traffic: the in-card route stays,
   silent, until Maps is navigating in the card, then ends (if Maps hasn't started in 20 s the in-card trip carries on).
+  Maps keeps one window, and Android keeps an old pop-up's size; so ~1.4 s after the handover the head unit checks
+  Maps' window, and if it doesn't fill the card (left from a smaller card) it closes the pop-up with One UI's own
+  close button and opens Maps again, which then fits. While Maps is in the card, the dashboard layout holds still
+  (it doesn't switch between the "nothing playing" and music layouts), so the card can't change size under it.
   The **X** in the trip bar (shown while Maps navigates or its window is in the card) exits Maps navigation and closes
   its window; closing the window needs the accessibility service (see below).
 - **Top places**: Where to? lists your 5 most used in-card destinations (kept only on the tablet; X forgets one,
   Clear forgets all). Places whose name contains a word in `navigation.privateWords` (spa, massage, bar, karaoke, …)
   are never kept; `navigation.history: false` turns the history off. Home and Work aren't added.
   The 2 most used also sit beside **Where to?** on the map card: one tap to go, also while driving.
-- GPS: the trip bar shows it (green ±accuracy = fix, orange Searching, red Off; it replaced Outside temperature),
-  and so does the sidebar icon. While navigating, the tablet temperature shows only when the tablet is hot.
+- GPS: the sidebar shows it (green ±accuracy = fix, orange Searching, red Off).
 - Google Maps navigation started elsewhere (e.g. by Gemini): the real Google Maps is shown as a window placed exactly
   over the map card. While Google Maps navigates, the real Google Maps is shown as a window placed exactly over the map card
   (One UI freeform window, opened with launch bounds; re-placed when you return to the dashboard). Starting
@@ -259,7 +270,7 @@ launcher://mode/parked   launcher://mode/standby
 - Sidebar app shortcuts are drawn like the head unit's own buttons: a round grey button with a line icon (Netflix:
   film clapper, YouTube: TV with play, Spotify: music note); other apps get their themed-icon glyph, or their
   initial. Long-press one to change it.
-- Dark/light: the sun/moon button at the bottom of the sidebar, above Home (dark by default; Night Drive and Standby are always dark).
+- Dark/light: the sun/moon button in the bottom bar, beside Home (dark by default; Night Drive and Standby are always dark).
 - Car Bluetooth (`carBluetoothName`): the app reacts to the car itself, routines are only a backup.
   Connected → screen wakes, Honda welcome, Drive (Night Drive after sunset). Disconnected → Google Maps navigation
   ends (its "Exit navigation" button) and its window closes, Honda goodbye screen, screen locks, Tablet mode
