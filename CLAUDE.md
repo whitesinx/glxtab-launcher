@@ -47,3 +47,6 @@ Pair with `adb pair <ip>:<pair-port> <code>`, then `adb connect <ip>:<adb-port>`
   pulse then hide, battery/GPS/temperature and App Library in the sidebar, Home fixed in the bottom bar's far-right
   corner, audit polish (commit 0204e39). Not seen on the device: the bar during a trip, the Bluetooth pulse.
   Owner chose not to swap the music player and the map.
+- 1.0.8 (versionCode 9), 10 Dec 2026: next likely place with drive time in the bottom bar (Valhalla every 5 min),
+  off-white Play in the folded strip, opaque search with hint and quiet Clear all, theme names Classic / Glass /
+  Midnight with outline selection, plain Settings copy (commit 5815f8b). Not tested: starting a trip from the bar.
