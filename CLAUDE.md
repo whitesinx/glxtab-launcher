@@ -42,3 +42,8 @@ Pair with `adb pair <ip>:<pair-port> <code>`, then `adb connect <ip>:<adb-port>`
   map, weather-first pill wording, App Library and Settings unlocked while driving (commit f3e3c2c).
 - 1.0.6 (versionCode 7), 10 Dec 2026: everyday places (hospitals, stations, shops…) on the dark map too, Go from
   any place on the map.
+- 1.0.7 (versionCode 8), 10 Dec 2026: Google Maps pop-up refits the map card (closes an old window with One UI's
+  close button via an accessibility gesture, then reopens), fold on 10 s pause, layout and button motion, Bluetooth
+  pulse then hide, battery/GPS/temperature and App Library in the sidebar, Home fixed in the bottom bar's far-right
+  corner, audit polish (commit 0204e39). Not seen on the device: the bar during a trip, the Bluetooth pulse.
+  Owner chose not to swap the music player and the map.
