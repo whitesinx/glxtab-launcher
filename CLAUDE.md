@@ -58,3 +58,6 @@ Pair with `adb pair <ip>:<pair-port> <code>`, then `adb connect <ip>:<adb-port>`
   WIFI_AP_STATE_CHANGED to apps), connected-device count badge from `dumpsys wifi` (DUMP granted over adb), switch
   tapped once then the interface watched (a second tap flipped it back off). Hotspot name/password are in the
   tablet's config.json only. Tested over adb: off and on each ~1 s, QR shows. Not seen: the badge with a device on.
+- 1.0.11 (versionCode 12), 10 Dec 2026: unslop polish of the hotspot: off-white QR (#E9E9E6, 80% in Night Drive)
+  with "Scan to join", count badge as a quiet grey chip (owner kept the badge on the icon), calmer big QR with
+  "Tap to close" (commit 97255ce). Seen on the device: bar and big QR. Not seen: the badge with a device on.
