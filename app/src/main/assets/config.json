@@ -108,6 +108,11 @@
     "enabled": false,
     "adapterName": "OBDII"
   },
+  "cellular": {
+    "autoMobileService": true,
+    "hotspotName": "",
+    "hotspotPassword": ""
+  },
   "fuelPrices": {
     "asOf": "2026-12-01",
     "region": "DKI Jakarta",

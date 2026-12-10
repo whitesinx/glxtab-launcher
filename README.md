@@ -209,10 +209,23 @@ launcher://mode/parked   launcher://mode/standby
 - The sidebar holds the clock and date, the mode pill, pinned apps (line icons) then App Library, and at its foot
   the tablet's state: battery, GPS and tablet temperature (orange when hot). The bottom bar holds, on the left, the trip's
   arrival time, or without a trip the most used top place you're not at with the drive time now ("Kalibata
-  borneo · 24 min · tap to go"; Valhalla, refreshed every 5 min; tap starts the in-card trip), and the buttons on the right: Close Maps, Bluetooth, Wi-Fi, dark/light, Settings, Home. Home
+  borneo · 24 min · tap to go"; Valhalla, refreshed every 5 min; tap starts the in-card trip), and the buttons on the right: Close Maps, hotspot QR (while on), Hotspot, Bluetooth, Wi-Fi, dark/light, Settings, Home. Home
   always sits in the far-right corner: buttons that come and go or change width are at the group's left end.
 - Settings › Display › Theme: Classic (solid panels), Glass (see-through panels), Midnight (always dark); the chosen
   one has an outline. Place search is opaque with a "Search a place" hint; "Clear all" forgets every top place.
+- SIM follows the car (`cellular.autoMobileService`, on by default). Car connects: once the welcome splash is gone the
+  head unit turns Flight mode off on Settings › Connections, so the SIM is back on the network. Car disconnects:
+  under the goodbye screen it turns the hotspot off, then Flight mode on, then Bluetooth straight back on (One UI 5.1
+  turns it off in Flight mode, and the car needs it to reconnect). One UI won't switch off the only SIM in SIM
+  manager, so Flight mode is the only way to power the cellular radio down. **One-time adb step** so Flight mode leaves
+  Wi-Fi on: `adb shell settings put global airplane_mode_radios cell,nfc,wimax` (done 10 Dec 2026; the default
+  `cell,bluetooth,wifi,nfc,wimax` turns Wi-Fi off too). Needs the accessibility service.
+- Hotspot button (bottom bar, left of Bluetooth; off by default). Tap to turn the Mobile Hotspot on: the head unit
+  turns Flight mode off and mobile data on first if needed, flips the switch on Settings › Mobile Hotspot and
+  Tethering, then goes back. On: green with "Hotspot"; tap to turn it off. One UI drops a Wi-Fi connection while the
+  hotspot runs. While it's on, a small QR code sits left of the button (scan it with a phone camera to join; tap for
+  a big one with the name and password). Android doesn't let apps read the hotspot's name and password, so copy them
+  into `cellular.hotspotName` and `cellular.hotspotPassword` in config.json; without a name there's no QR code.
 - Wi-Fi button (bottom bar, beside dark/light). Connected: a green icon with the network's name; tap to open
   Android's Wi-Fi panel and change network. Not connected: tap to join. The head unit opens the Wi-Fi panel, turns
   Wi-Fi on if it's off, and taps the most used network in range (minutes connected, kept in `wifi-history.json` on

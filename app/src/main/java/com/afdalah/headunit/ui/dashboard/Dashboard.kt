@@ -349,6 +349,8 @@ private fun TripBar(speedKmh: Float?, moving: Boolean, actions: HeadUnitActions)
                     }
                 }
             }
+            HotspotQr()
+            HotspotButton(actions)
             BluetoothButton(actions)
             WifiButton(actions)
             val mode = app.modeManager.state.collectAsStateWithLifecycle().value.mode
@@ -530,11 +532,106 @@ private fun BluetoothButton(actions: HeadUnitActions) {
     }
 }
 
+/**
+ * Mobile Hotspot (off by default): one tap turns it on, mobile data too if needed; on, it's green and a tap turns
+ * it off. Both go through One UI's own switches (see CellularLink).
+ */
+@Composable
+private fun HotspotButton(actions: HeadUnitActions) {
+    val app = LocalContext.current.app
+    val on by com.afdalah.headunit.system.CellularLink.hotspotOn.collectAsStateWithLifecycle()
+    val busy by com.afdalah.headunit.system.CellularLink.busy.collectAsStateWithLifecycle()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    ConnectButton(
+        icon = R.drawable.ic_radio, name = if (on) "Hotspot" else null,
+        connected = on, busy = busy, what = "Hotspot",
+        busyLabel = if (on) "Turning off…" else "Turning on…",
+        label = if (on) "Hotspot on. Turn off" else "Turn on hotspot",
+    ) {
+        if (busy) return@ConnectButton
+        scope.launch {
+            when (com.afdalah.headunit.system.CellularLink.setHotspot(app, !on)) {
+                com.afdalah.headunit.system.CellularLink.Outcome.NO_SERVICE ->
+                    actions.showHint("Turn on the head unit's accessibility service to switch the hotspot")
+                com.afdalah.headunit.system.CellularLink.Outcome.FAILED -> actions.showHint("Hotspot didn't switch. Try again")
+                com.afdalah.headunit.system.CellularLink.Outcome.DONE ->
+                    if (!on && app.configRepository.config.value.cellular.hotspotName.isBlank()) {
+                        actions.showHint("Add the hotspot name and password in config.json to show a QR code")
+                    }
+            }
+        }
+    }
+}
+
+/** While the hotspot is on: a small QR code that joins it (phone camera). Tap for a big one. */
+@Composable
+private fun HotspotQr() {
+    val app = LocalContext.current.app
+    val on by com.afdalah.headunit.system.CellularLink.hotspotOn.collectAsStateWithLifecycle()
+    val cell = app.configRepository.config.collectAsStateWithLifecycle().value.cellular
+    val payload = remember(cell.hotspotName, cell.hotspotPassword) {
+        if (cell.hotspotName.isBlank()) null
+        else com.afdalah.headunit.system.CellularLink.wifiQrPayload(cell.hotspotName, cell.hotspotPassword)
+    }
+    var big by remember { mutableStateOf(false) }
+    AnimatedVisibility(on && payload != null, enter = HuMotion.enterRow(HuTheme.reduceMotion), exit = HuMotion.exitRow(HuTheme.reduceMotion)) {
+        val p = payload ?: return@AnimatedVisibility
+        Box(
+            Modifier.size(84.dp).clip(HuShapes.button).background(androidx.compose.ui.graphics.Color.White)
+                .huClickable(label = "Hotspot QR code. Show larger") { big = true }
+                .padding(6.dp),
+        ) { QrCode(p, Modifier.fillMaxSize()) }
+    }
+    if (big && on && payload != null) {
+        androidx.compose.ui.window.Dialog(onDismissRequest = { big = false }) {
+            Column(
+                Modifier.clip(HuShapes.panel).background(androidx.compose.ui.graphics.Color.White)
+                    .huClickable(label = "Close") { big = false }.padding(32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                QrCode(payload, Modifier.size(360.dp))
+                HuText(cell.hotspotName, HuTheme.type.title3, color = androidx.compose.ui.graphics.Color.Black, maxLines = 1)
+                if (cell.hotspotPassword.isNotEmpty()) {
+                    HuText(cell.hotspotPassword, HuTheme.type.body, color = androidx.compose.ui.graphics.Color(0xFF555555), maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+/** A QR code drawn as black squares on what's behind it (put it on white). */
+@Composable
+private fun QrCode(text: String, modifier: Modifier) {
+    val matrix = remember(text) {
+        com.google.zxing.qrcode.QRCodeWriter().encode(
+            text, com.google.zxing.BarcodeFormat.QR_CODE, 0, 0,
+            mapOf(com.google.zxing.EncodeHintType.MARGIN to 0),
+        )
+    }
+    androidx.compose.foundation.Canvas(modifier) {
+        val n = matrix.width
+        val cellPx = size.minDimension / n
+        for (y in 0 until n) for (x in 0 until n) {
+            if (matrix[x, y]) drawRect(
+                androidx.compose.ui.graphics.Color.Black,
+                topLeft = androidx.compose.ui.geometry.Offset(x * cellPx, y * cellPx),
+                // A hair wider so neighbouring cells don't show seams.
+                size = androidx.compose.ui.geometry.Size(cellPx + 0.5f, cellPx + 0.5f),
+            )
+        }
+    }
+}
+
 /** A stadium the height of the round buttons: icon, plus the connected name (or "Connecting…") under it. */
 @Composable
-private fun ConnectButton(icon: Int, name: String?, connected: Boolean, busy: Boolean, what: String, pulse: Boolean = false, onClick: () -> Unit) {
+private fun ConnectButton(
+    icon: Int, name: String?, connected: Boolean, busy: Boolean, what: String, pulse: Boolean = false,
+    busyLabel: String = "Connecting…", label: String? = null, onClick: () -> Unit,
+) {
     val c = HuTheme.colors
-    val label = when { busy -> "Connecting…"; connected && !pulse -> name; else -> null }
+    val a11y = label
+    val label = when { busy -> busyLabel; connected && !pulse -> name; else -> null }
     val reduce = HuTheme.reduceMotion
     val beat = if (pulse && !reduce) {
         androidx.compose.animation.core.rememberInfiniteTransition(label = "pulse").animateFloat(
@@ -554,7 +651,7 @@ private fun ConnectButton(icon: Int, name: String?, connected: Boolean, busy: Bo
             .clip(HuShapes.pill)
             .background(c.fill)
             .huClickable(
-                label = when {
+                label = a11y ?: when {
                     busy -> "Connecting $what"
                     connected -> "$what connected to ${name ?: "a device"}. Change"
                     else -> "Connect $what"

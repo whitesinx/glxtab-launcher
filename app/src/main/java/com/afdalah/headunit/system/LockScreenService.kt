@@ -137,6 +137,54 @@ class LockScreenService : AccessibilityService() {
             return generateSequence(title) { it.parent }.firstOrNull { it.isClickable }?.performAction(AccessibilityNodeInfo.ACTION_CLICK) ?: false
         }
 
+        // The Internet panel (Settings.Panel.ACTION_INTERNET_CONNECTIVITY) is drawn by System UI on One UI 5.1:
+        // the SIM row's switch is com.android.systemui:id/mobile_toggle.
+
+        /** Sets the Internet panel's mobile data switch. Null when the panel isn't on screen yet; true when tapped. */
+        fun mobileDataSwitch(on: Boolean): Boolean? {
+            val sw = foregroundRoots().flatMap { all(it).toList() }
+                .firstOrNull { it.viewIdResourceName?.endsWith("/mobile_toggle") == true } ?: return null
+            if (sw.isChecked == on) return false
+            return sw.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        }
+
+        /** Closes a System UI or Settings panel with its Done button (or BACK). */
+        fun panelDone(): Boolean {
+            val done = foregroundRoots().flatMap { all(it).toList() }.firstOrNull {
+                it.isClickable && (it.viewIdResourceName?.endsWith("/done") == true || clean(it.text) == "Done")
+            }
+            return done?.performAction(AccessibilityNodeInfo.ACTION_CLICK) ?: back()
+        }
+
+        // Settings › Mobile Hotspot and Tethering (android.settings.TETHER_SETTINGS) on One UI 5.1: rows with an
+        // android:id/title and an android:id/switch_widget; the first row is "Mobile Hotspot".
+
+        /** Sets the Mobile Hotspot switch. Null when its row isn't on screen yet; true when tapped. */
+        fun hotspotSwitch(on: Boolean): Boolean? = rowSwitch("Mobile Hotspot", on)
+
+        // Settings › Connections (Settings.ACTION_AIRPLANE_MODE_SETTINGS) on One UI 5.1: rows Wi-Fi, Bluetooth,
+        // Airplane mode…, each an android:id/title with an android:id/switch_widget in the same row.
+
+        /** Sets the switch on the Connections row titled [title]. Null when the row isn't on screen yet; true when tapped. */
+        fun connectionsSwitch(title: String, on: Boolean): Boolean? = rowSwitch(title, on)
+
+        private fun rowSwitch(title: String, on: Boolean): Boolean? {
+            val nodes = settingsRoots().flatMap { all(it).toList() }
+            val t = nodes.firstOrNull { it.viewIdResourceName?.endsWith("/title") == true && clean(it.text) == title }
+                ?: return null
+            // The switch sits in the same row as the title: climb until a parent holds one.
+            val sw = generateSequence(t) { it.parent }.take(5).firstNotNullOfOrNull { row ->
+                all(row).firstOrNull { it.viewIdResourceName?.endsWith("/switch_widget") == true }
+            } ?: return null
+            if (sw.isChecked == on) return false
+            return sw.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        }
+
+        /** Confirms a Settings dialog (its positive button, android:id/button1) if one is open. */
+        fun confirmDialog(): Boolean = settingsRoots().flatMap { all(it).toList() }
+            .firstOrNull { it.viewIdResourceName == "android:id/button1" && it.isClickable }
+            ?.performAction(AccessibilityNodeInfo.ACTION_CLICK) ?: false
+
         /** Closes the panel with its Done button (or BACK). */
         fun wifiPanelDone(): Boolean {
             val done = settingsRoots().flatMap { all(it).toList() }.firstOrNull { it.viewIdResourceName?.endsWith("/done") == true }

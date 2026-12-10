@@ -36,6 +36,7 @@ data class HeadUnitConfig(
     /** Fuel prices shown on SPBU in the map card. No free price API exists: update monthly (prices change on the 1st). */
     val fuelPrices: FuelPrices = FuelPrices(),
     val obd: ObdConfig = ObdConfig(),
+    val cellular: CellularConfig = CellularConfig(),
 )
 
 @Serializable
@@ -185,6 +186,21 @@ data class ObdConfig(
     /** Phase 2: ELM327 over Bluetooth. The dashboard card slot exists already. */
     val enabled: Boolean = false,
     val adapterName: String = "OBDII",
+)
+
+@Serializable
+data class CellularConfig(
+    /**
+     * The SIM's mobile service follows the car: Flight mode off when the car connects, on when it disconnects
+     * (Wi-Fi and Bluetooth stay on). Needs the accessibility service and `airplane_mode_radios` set (README).
+     */
+    val autoMobileService: Boolean = true,
+    /**
+     * The Mobile Hotspot's name and password, for the QR code beside the hotspot button. Android doesn't let an app
+     * read them: copy them from Settings › Connections › Mobile Hotspot and Tethering › Mobile Hotspot. Empty: no QR.
+     */
+    val hotspotName: String = "",
+    val hotspotPassword: String = "",
 )
 
 /** Sidebar shortcuts until the user picks their own (long-press a sidebar icon while parked). */
