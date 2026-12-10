@@ -19,9 +19,9 @@ internal val LocalHuShapes = staticCompositionLocalOf { HuShapeSet.CarPlay }
 
 /** Overall look, picked in Settings → Display → Theme. */
 enum class ThemeStyle(val id: String, val label: String) {
-    CARPLAY("carplay", "CarPlay"),
-    GLASS("glass", "Apple Glass"),
-    PS5("ps5", "PS5");
+    CARPLAY("carplay", "Classic"),
+    GLASS("glass", "Glass"),
+    PS5("ps5", "Midnight");
 
     companion object {
         fun fromId(id: String?) = entries.firstOrNull { it.id == id } ?: CARPLAY

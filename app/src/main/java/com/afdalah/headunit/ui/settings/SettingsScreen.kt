@@ -129,13 +129,13 @@ private fun SettingsList(actions: HeadUnitActions) {
                         val current = ThemeStyle.fromId(settings.themeStyle)
                         ThemeStyle.entries.forEach { style ->
                             TileButton(
-                                R.drawable.ic_layout_grid, style.label,
+                                null, style.label,
                                 sublabel = when (style) {
-                                    ThemeStyle.CARPLAY -> "Classic"
-                                    ThemeStyle.GLASS -> "Liquid glass"
+                                    ThemeStyle.CARPLAY -> "Solid panels"
+                                    ThemeStyle.GLASS -> "See-through panels"
                                     ThemeStyle.PS5 -> "Always dark"
                                 },
-                                accent = style == current,
+                                selected = style == current,
                                 modifier = Modifier.weight(1f).semantics { selected = style == current },
                             ) { mm.setThemeStyle(style.id) }
                         }
@@ -146,7 +146,7 @@ private fun SettingsList(actions: HeadUnitActions) {
                 HuSwitchRow(
                     "Stay awake while plugged in",
                     if (canWrite) "Sets stay_on_while_plugged_in only in head-unit modes, restored in Tablet mode"
-                    else "Needs ./gradlew grantSecureSettings (screen already stays on while this app is visible)",
+                    else "Needs a one-time setup from the computer. The screen already stays on while this app is open",
                     settings.manageStayOn && canWrite,
                 ) {
                     mm.setManageStayOn(it)
@@ -263,7 +263,7 @@ private fun ActionRow(title: String, subtitle: String, icon: Int, onClick: () ->
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        HuIcon(icon, null, tint = HuTheme.colors.accent)
+        HuIcon(icon, null, tint = HuTheme.colors.labelSecondary)
         Column(Modifier.weight(1f)) {
             HuText(title, HuTheme.type.headline)
             HuText(subtitle, HuTheme.type.caption, color = HuTheme.colors.labelSecondary)

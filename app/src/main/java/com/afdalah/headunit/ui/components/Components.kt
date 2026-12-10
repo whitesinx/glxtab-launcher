@@ -159,12 +159,13 @@ fun GlassPanel(
 /** Large rounded tile: icon over label. Used for nav shortcuts, quick actions, menus. */
 @Composable
 fun TileButton(
-    @DrawableRes icon: Int,
+    @DrawableRes icon: Int?,
     label: String,
     modifier: Modifier = Modifier,
     sublabel: String? = null,
     accent: Boolean = false,
     enabled: Boolean = true,
+    selected: Boolean = false,
     onClick: () -> Unit,
 ) {
     val c = HuTheme.colors
@@ -175,12 +176,14 @@ fun TileButton(
             .defaultMinSize(HuDimens.minTarget, HuDimens.minTarget)
             .clip(HuShapes.button)
             .background(bg.copy(alpha = if (enabled) bg.alpha else bg.alpha * 0.4f))
+            // Chosen: a primary-colour outline on the same fill, not a loud colour block.
+            .then(if (selected) Modifier.border(2.dp, c.labelPrimary, HuShapes.button) else Modifier)
             .huClickable(label = label, enabled = enabled, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        HuIcon(icon, null, tint = fg)
+        if (icon != null) HuIcon(icon, null, tint = fg)
         HuText(label, HuTheme.type.headline, color = fg, maxLines = 1, textAlign = TextAlign.Center)
         if (sublabel != null) {
             HuText(sublabel, HuTheme.type.caption, color = if (accent) fg else c.labelSecondary, maxLines = 1, textAlign = TextAlign.Center)

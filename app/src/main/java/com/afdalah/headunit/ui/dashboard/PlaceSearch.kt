@@ -64,7 +64,7 @@ fun PlaceSearch(busy: Boolean, onPick: (Place) -> Unit, onClose: () -> Unit) {
     }
 
     Column(
-        Modifier.fillMaxSize().background(c.background.copy(alpha = 0.94f)).padding(20.dp),
+        Modifier.fillMaxSize().background(c.background).padding(20.dp), // Opaque: nothing of the map shows through.
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -76,6 +76,12 @@ fun PlaceSearch(busy: Boolean, onPick: (Place) -> Unit, onClose: () -> Unit) {
                 cursorBrush = SolidColor(c.accent),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { run() }),
+                decorationBox = { field ->
+                    Box(contentAlignment = Alignment.CenterStart) {
+                        if (query.isEmpty()) HuText("Search a place", HuTheme.type.headline, color = c.labelSecondary, maxLines = 1)
+                        field()
+                    }
+                },
                 modifier = Modifier
                     .weight(1f)
                     .defaultMinSize(minHeight = HuDimens.minTarget)
@@ -123,7 +129,12 @@ private fun TopPlaces(top: List<PlaceHistory.Entry>, onPick: (Place) -> Unit, on
     val c = HuTheme.colors
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         HuText("Top places", HuTheme.type.headline, color = c.labelSecondary, modifier = Modifier.weight(1f))
-        MapChip(R.drawable.ic_trash_2, "Clear", onClick = onClear)
+        // Forgets every place: a quiet text button, apart from Close.
+        HuText(
+            "Clear all", HuTheme.type.callout, color = c.labelSecondary, maxLines = 1,
+            modifier = Modifier.clip(HuShapes.button).huClickable(label = "Clear all top places", onClick = onClear)
+                .padding(horizontal = 16.dp, vertical = 16.dp),
+        )
     }
     top.forEach { e ->
         Row(

@@ -207,9 +207,12 @@ launcher://mode/parked   launcher://mode/standby
   `bluetooth-history.json`), then One UI's order, up to 3, waiting 10 s for each; then it goes back. Connected: the
   green icon pulses (no name) for 10 s, then the button slides away (it comes back when the device disconnects).
 - The sidebar holds the clock and date, the mode pill, pinned apps (line icons) then App Library, and at its foot
-  the tablet's state: battery, GPS and tablet temperature (orange when hot). The bottom bar holds the trip's arrival
-  time on the left and the buttons on the right: Close Maps, Bluetooth, Wi-Fi, dark/light, Settings, Home. Home
+  the tablet's state: battery, GPS and tablet temperature (orange when hot). The bottom bar holds, on the left, the trip's
+  arrival time, or without a trip the most used top place you're not at with the drive time now ("Kalibata
+  borneo · 24 min · tap to go"; Valhalla, refreshed every 5 min; tap starts the in-card trip), and the buttons on the right: Close Maps, Bluetooth, Wi-Fi, dark/light, Settings, Home. Home
   always sits in the far-right corner: buttons that come and go or change width are at the group's left end.
+- Settings › Display › Theme: Classic (solid panels), Glass (see-through panels), Midnight (always dark); the chosen
+  one has an outline. Place search is opaque with a "Search a place" hint; "Clear all" forgets every top place.
 - Wi-Fi button (bottom bar, beside dark/light). Connected: a green icon with the network's name; tap to open
   Android's Wi-Fi panel and change network. Not connected: tap to join. The head unit opens the Wi-Fi panel, turns
   Wi-Fi on if it's off, and taps the most used network in range (minutes connected, kept in `wifi-history.json` on

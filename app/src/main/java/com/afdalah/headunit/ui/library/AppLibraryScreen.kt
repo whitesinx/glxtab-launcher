@@ -1,5 +1,6 @@
 package com.afdalah.headunit.ui.library
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -98,13 +99,14 @@ private fun CategoryChip(label: String, selected: Boolean, onClick: () -> Unit) 
         Modifier
             .defaultMinSize(minHeight = HuDimens.minTarget, minWidth = 120.dp)
             .clip(HuShapes.pill)
-            .background(if (selected) c.accent else c.fill)
+            .background(c.fill)
+            .then(if (selected) Modifier.border(2.dp, c.labelPrimary, HuShapes.pill) else Modifier) // Quiet "chosen".
             .huClickable(label = label, role = Role.Tab, onClick = onClick)
             .semantics { this.selected = selected }
             .padding(horizontal = 28.dp),
         contentAlignment = Alignment.Center,
     ) {
-        HuText(label, HuTheme.type.headline, color = if (selected) c.onAccent else c.labelPrimary, maxLines = 1)
+        HuText(label, HuTheme.type.headline, color = if (selected) c.labelPrimary else c.labelSecondary, maxLines = 1)
     }
 }
 

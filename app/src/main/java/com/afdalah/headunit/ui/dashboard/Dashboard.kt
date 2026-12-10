@@ -215,14 +215,14 @@ private fun NowPlayingCard(moving: Boolean, actions: HeadUnitActions, modifier: 
                 HuText(line, HuTheme.type.headline, color = c.labelSecondary, maxLines = 1,
                     modifier = Modifier.weight(1f).huClickable(label = "Open ${current.appLabel}") { app.media.openApp() })
                 Row(
-                    Modifier.height(HuDimens.minTarget).clip(HuShapes.button).background(c.fill)
+                    Modifier.height(HuDimens.minTarget).clip(HuShapes.button).background(c.labelPrimary) // As the player's.
                         .huClickable(label = "Play") { app.media.playPause() }
                         .padding(horizontal = 20.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    HuIcon(R.drawable.ic_play, null, size = HuDimens.iconSmall, tint = c.labelPrimary)
-                    HuText("Play", HuTheme.type.headline, maxLines = 1)
+                    HuIcon(R.drawable.ic_play, null, size = HuDimens.iconSmall, tint = c.background)
+                    HuText("Play", HuTheme.type.headline, color = c.background, maxLines = 1)
                 }
             }
         } else if (current == null) {
@@ -323,6 +323,9 @@ private fun TripBar(speedKmh: Float?, moving: Boolean, actions: HeadUnitActions)
                     eta != null, Modifier.weight(1f, fill = false), // Gets the room it needs.
                     enter = HuMotion.enterRow(HuTheme.reduceMotion), exit = HuMotion.exitRow(HuTheme.reduceMotion),
                 ) { BarStat(R.drawable.ic_clock_3, lastEta, "Arrival") }
+                // No trip: the most used place you're not at, with the drive time; one tap to go.
+                val onTrip = g != null || app.inCardNav.trip.collectAsStateWithLifecycle().value != null
+                NextPlace(visible = !onTrip, actions = actions, modifier = Modifier.weight(1f, fill = false))
                 if (config.obd.enabled) {
                     BarDivider()
                     BarStat(R.drawable.ic_gauge, "—", "RPM (phase 2)")
@@ -356,6 +359,79 @@ private fun TripBar(speedKmh: Float?, moving: Boolean, actions: HeadUnitActions)
                 R.drawable.ic_settings, "Settings", size = 84.dp,
             ) { actions.openScreen(Screen.SETTINGS) }
             CircleButton(R.drawable.ic_house, "Dashboard", size = 84.dp, onClick = actions.goHome)
+        }
+    }
+}
+
+/**
+ * The most used top place that's over 500 m away, and how long the drive takes now (Valhalla, refreshed every
+ * 5 minutes). Tap to start the in-card trip. Hidden without top places, a GPS fix or in-card navigation.
+ */
+@Composable
+private fun NextPlace(visible: Boolean, actions: HeadUnitActions, modifier: Modifier) {
+    val app = LocalContext.current.app
+    val c = HuTheme.colors
+    val places by app.placeHistory.entries.collectAsStateWithLifecycle()
+    val here by app.driving.location.collectAsStateWithLifecycle()
+    val config by app.configRepository.config.collectAsStateWithLifecycle()
+    // Re-pick only when the car has moved a few hundred metres, not on every fix.
+    val cell = here?.let { (it.latitude * 300).roundToInt() to (it.longitude * 300).roundToInt() }
+    val pick = remember(places, cell) {
+        val h = here
+        if (h == null) null else places.firstOrNull { e ->
+            val d = FloatArray(1)
+            android.location.Location.distanceBetween(h.latitude, h.longitude, e.lat, e.lng, d)
+            d[0] > 500f
+        }
+    }
+    var minutes by remember(pick) { mutableStateOf<Int?>(null) }
+    LaunchedEffect(pick) {
+        val p = pick ?: return@LaunchedEffect
+        while (true) {
+            val h = app.driving.location.value
+            if (h != null) {
+                val route = runCatching {
+                    com.afdalah.headunit.nav.ValhallaClient.route(
+                        com.afdalah.headunit.nav.LatLng(h.latitude, h.longitude),
+                        com.afdalah.headunit.nav.LatLng(p.lat, p.lng),
+                        options = com.afdalah.headunit.nav.ValhallaClient.Options(
+                            useTolls = com.afdalah.headunit.nav.ValhallaClient.useTolls(config.navigation.tolls),
+                        ),
+                    )
+                }.getOrNull()
+                if (route != null) minutes = (route.timeS / 60).roundToInt().coerceAtLeast(1)
+            }
+            kotlinx.coroutines.delay(5 * 60_000L)
+        }
+    }
+    val show = visible && pick != null && app.inCardNav.enabled && config.navigation.history
+    val shown = remember { mutableStateOf(pick) }.apply { if (pick != null) value = pick }.value // Kept while it leaves.
+    var starting by remember { mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    AnimatedVisibility(show, modifier, enter = HuMotion.enterRow(HuTheme.reduceMotion), exit = HuMotion.exitRow(HuTheme.reduceMotion)) {
+        val p = shown ?: return@AnimatedVisibility
+        Row(
+            Modifier.clip(HuShapes.button)
+                .huClickable(label = "Go to ${p.title}") {
+                    if (!starting) scope.launch {
+                        starting = true
+                        app.inCardNav.navigateTo(com.afdalah.headunit.nav.InCardNavigation.Place(p.title, p.subtitle, p.lat, p.lng))
+                            ?.let { actions.showHint(it) }
+                        starting = false
+                    }
+                }
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            HuIcon(R.drawable.ic_navigation, null, size = HuDimens.iconMedium, tint = c.labelSecondary)
+            Column {
+                HuText(p.title, HuTheme.type.title3, maxLines = 1)
+                HuText(
+                    when { starting -> "Finding route…"; minutes != null -> "$minutes min · tap to go"; else -> "Tap to go" },
+                    HuTheme.type.caption, color = c.labelSecondary, maxLines = 1,
+                )
+            }
         }
     }
 }
