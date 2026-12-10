@@ -63,4 +63,4 @@ Pair with `adb pair <ip>:<pair-port> <code>`, then `adb connect <ip>:<adb-port>`
   "Tap to close" (commit 97255ce). Seen on the device: bar and big QR. Not seen: the badge with a device on.
 - 1.0.12 (versionCode 13), 10 Dec 2026: hotspot button and its QR code in one pill (24 dp corners while the code
   shows, round when off), count chip a step lighter, "Scan to join" caption removed (owner found it ugly).
-  Seen on the device: the pill with the hotspot on. Not seen: the count chip with a device on.
+  Seen on the device: the pill with the hotspot on. Owner confirmed the device count works.
