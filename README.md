@@ -222,10 +222,18 @@ launcher://mode/parked   launcher://mode/standby
   `cell,bluetooth,wifi,nfc,wimax` turns Wi-Fi off too). Needs the accessibility service.
 - Hotspot button (bottom bar, left of Bluetooth; off by default). Tap to turn the Mobile Hotspot on: the head unit
   turns Flight mode off and mobile data on first if needed, flips the switch on Settings › Mobile Hotspot and
-  Tethering, then goes back. On: green with "Hotspot"; tap to turn it off. One UI drops a Wi-Fi connection while the
-  hotspot runs. While it's on, a small QR code sits left of the button (scan it with a phone camera to join; tap for
-  a big one with the name and password). Android doesn't let apps read the hotspot's name and password, so copy them
-  into `cellular.hotspotName` and `cellular.hotspotPassword` in config.json; without a name there's no QR code.
+  Tethering (it waits up to 10 s for One UI's two-pane Settings to draw), and goes back as soon as the switch has
+  flipped. On: green with "Hotspot"; tap to turn it off. There's no way to do it without that brief Settings
+  screen: Android 13 keeps hotspot control for system apps. One UI doesn't tell ordinary apps when the hotspot
+  starts or stops, so the head unit checks its network interface (`swlan0`) every 2 s. With Wi-Fi sharing on
+  (One UI's default here) the tablet stays on Wi-Fi while the hotspot runs.
+  - Connected devices: a green count on the icon's top-right corner. It's read from `dumpsys wifi` every ~6 s,
+    which needs a one-time `adb shell pm grant com.afdalah.headunit android.permission.DUMP`; without it, no count.
+  - QR code: while the hotspot is on, a small QR code sits left of the button (scan it with a phone camera to
+    join; tap for a big one with the name and password). Android doesn't let apps read the hotspot's name and
+    password, so they're in `cellular.hotspotName` and `cellular.hotspotPassword` in config.json (over adb:
+    `adb shell content query --uri content://com.samsung.android.wifi.softap/softapInfo` shows them). Without a
+    name there's no QR code.
 - Wi-Fi button (bottom bar, beside dark/light). Connected: a green icon with the network's name; tap to open
   Android's Wi-Fi panel and change network. Not connected: tap to join. The head unit opens the Wi-Fi panel, turns
   Wi-Fi on if it's off, and taps the most used network in range (minutes connected, kept in `wifi-history.json` on

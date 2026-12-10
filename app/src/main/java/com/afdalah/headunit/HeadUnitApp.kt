@@ -80,6 +80,7 @@ class HeadUnitApp : Application() {
         autoMode = AutoModeController(modeManager, driving, status, configRepository)
         carSession = CarSession(this)
         com.afdalah.headunit.system.CellularLink.init(this)
+        scope.launch { com.afdalah.headunit.system.CellularLink.monitor() }
         weather = WeatherRepository(driving.location, scope)
         inCardNav = InCardNavigation(this)
         restAreas = com.afdalah.headunit.nav.RestAreas(this, scope)

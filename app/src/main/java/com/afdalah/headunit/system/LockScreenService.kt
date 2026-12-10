@@ -169,15 +169,25 @@ class LockScreenService : AccessibilityService() {
         fun connectionsSwitch(title: String, on: Boolean): Boolean? = rowSwitch(title, on)
 
         private fun rowSwitch(title: String, on: Boolean): Boolean? {
-            val nodes = settingsRoots().flatMap { all(it).toList() }
-            val t = nodes.firstOrNull { it.viewIdResourceName?.endsWith("/title") == true && clean(it.text) == title }
+            val nodes = foregroundRoots().flatMap { all(it).toList() }
+            val t = nodes.firstOrNull { clean(it.text) == title && it.className?.toString() == "android.widget.TextView" }
                 ?: return null
-            // The switch sits in the same row as the title: climb until a parent holds one.
-            val sw = generateSequence(t) { it.parent }.take(5).firstNotNullOfOrNull { row ->
-                all(row).firstOrNull { it.viewIdResourceName?.endsWith("/switch_widget") == true }
+            // The row's switch: the Switch level with the title (by screen position, so the tree's shape doesn't matter).
+            val tb = android.graphics.Rect().also { t.getBoundsInScreen(it) }
+            val sw = nodes.filter { it.className?.toString() == "android.widget.Switch" }.minByOrNull { n ->
+                val b = android.graphics.Rect().also { n.getBoundsInScreen(it) }
+                if (b.left < tb.right) Int.MAX_VALUE else kotlin.math.abs(b.centerY() - tb.centerY())
+            }?.takeIf { n ->
+                val b = android.graphics.Rect().also { n.getBoundsInScreen(it) }
+                kotlin.math.abs(b.centerY() - tb.centerY()) < tb.height() * 2 + 40
             } ?: return null
             if (sw.isChecked == on) return false
             return sw.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        }
+
+        /** What a page shows, for the log when a switch can't be found. */
+        fun describeScreen(): String = foregroundRoots().joinToString(" | ") { r ->
+            "${r.packageName}: " + all(r).mapNotNull { clean(it.text)?.takeIf(String::isNotEmpty) }.take(12).joinToString(", ")
         }
 
         /** Confirms a Settings dialog (its positive button, android:id/button1) if one is open. */

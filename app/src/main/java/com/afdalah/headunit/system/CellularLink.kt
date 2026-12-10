@@ -10,7 +10,9 @@ import android.os.Looper
 import android.provider.Settings
 import com.afdalah.headunit.HeadUnitApp
 import com.afdalah.headunit.Log
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -47,6 +49,13 @@ object CellularLink {
     private val _hotspotOn = MutableStateFlow(false)
     val hotspotOn: StateFlow<Boolean> = _hotspotOn.asStateFlow()
 
+    private val _clients = MutableStateFlow(0)
+    /**
+     * Devices on the hotspot, from `dumpsys wifi` (needs `adb shell pm grant com.afdalah.headunit
+     * android.permission.DUMP`, once). 0 without it.
+     */
+    val clients: StateFlow<Int> = _clients.asStateFlow()
+
     private val _busy = MutableStateFlow(false)
     /** Switching: the hotspot button shows "Turning on…". */
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
@@ -55,7 +64,6 @@ object CellularLink {
 
     private const val AP_ACTION = "android.net.wifi.WIFI_AP_STATE_CHANGED"
     private const val AP_ENABLED = 13
-    private const val AP_ENABLING = 12
 
     fun init(context: Context) {
         val cr = context.contentResolver
@@ -81,6 +89,54 @@ object CellularLink {
         }
         sticky?.let { _hotspotOn.value = it.getIntExtra("wifi_state", 0) == AP_ENABLED }
     }
+
+    /**
+     * Hotspot state and clients, polled: One UI doesn't deliver WIFI_AP_STATE_CHANGED to ordinary apps, so the
+     * hotspot counts as on while its interface (swlan0 on One UI, ap0/softap0 elsewhere) is up with an address.
+     */
+    suspend fun monitor() {
+        var tick = 0
+        while (true) {
+            val on = withContext(Dispatchers.IO) { apInterfaceUp() }
+            _hotspotOn.value = on
+            if (!on) _clients.value = 0
+            else if (tick % 3 == 0) withContext(Dispatchers.IO) { readClients() }?.let { _clients.value = it }
+            tick++
+            delay(if (_busy.value) 500 else 2_000)
+        }
+    }
+
+    private fun apInterfaceUp(): Boolean = runCatching {
+        java.net.NetworkInterface.getNetworkInterfaces()?.toList().orEmpty().any { n ->
+            (n.name == "swlan0" || n.name.startsWith("ap") || n.name.startsWith("softap")) &&
+                n.isUp && n.interfaceAddresses.any { it.address is java.net.Inet4Address }
+        }
+    }.getOrDefault(false)
+
+    private var dumpWarned = false
+
+    /** The running hotspot's client count from `dumpsys wifi`: the SoftApManager block whose interface is up. */
+    private fun readClients(): Int? = runCatching {
+        val p = Runtime.getRuntime().exec(arrayOf("dumpsys", "wifi"))
+        var up = false
+        var count: Int? = null
+        p.inputStream.bufferedReader().useLines { lines ->
+            for (line in lines) {
+                val l = line.trim()
+                if (l.startsWith("mIfaceIsUp:")) up = l.endsWith("true")
+                else if (l.startsWith("getConnectedClientList().size():") && up) {
+                    count = l.substringAfter(':').trim().toIntOrNull()
+                    up = false
+                }
+            }
+        }
+        p.waitFor()
+        if (count == null && !dumpWarned) {
+            dumpWarned = true
+            Log.w("Hotspot clients: no count from dumpsys (grant android.permission.DUMP over adb)")
+        }
+        count
+    }.getOrNull()
 
     /**
      * The SIM's whole mobile service: [on] = Flight mode off. Turning it off also turns Bluetooth back on, which
@@ -148,21 +204,27 @@ object CellularLink {
                     Intent("android.settings.TETHER_SETTINGS")
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
                 )
-                var tapped = false
-                for (i in 0 until 15) {
-                    delay(300)
-                    if (LockScreenService.hotspotSwitch(on) != null) { tapped = true; break }
+                // On the tablet Settings opens two-pane through a deep link first: allow it time to draw.
+                var flipped = false
+                var found = false
+                for (i in 0 until 40) {
+                    delay(250)
+                    val r = LockScreenService.hotspotSwitch(on) ?: continue
+                    found = true
+                    if (!r) { flipped = true; break } // The switch shows the state we want: done.
+                    // Tapped: One UI may ask first (e.g. a Wi-Fi sharing note); confirm, then look again.
+                    delay(400)
+                    LockScreenService.confirmDialog()
                 }
-                // One UI may ask before starting (e.g. "Turn off Wi-Fi?"): confirm it.
-                val reached = tapped && withTimeoutOrNull(10_000) {
-                    while (_hotspotOn.value != on) {
-                        LockScreenService.confirmDialog()
-                        delay(500)
-                    }
-                } != null
+                if (!found) Log.w("Hotspot: switch not found. Screen: ${LockScreenService.describeScreen()}")
+                // Leave as soon as the switch has flipped; the interface comes up (or down) on its own.
                 LockScreenService.back()
-                Log.i("Hotspot ${if (on) "on" else "off"}: ${if (reached) "done" else "not confirmed"}")
-                if (reached) Outcome.DONE else Outcome.FAILED
+                val reached = flipped && withTimeoutOrNull(8_000) {
+                    while (apInterfaceUp() != on) delay(300)
+                } != null
+                _hotspotOn.value = apInterfaceUp()
+                Log.i("Hotspot ${if (on) "on" else "off"}: ${if (reached) "done" else if (flipped) "switched, not up yet" else "not switched"}")
+                if (flipped) Outcome.DONE else Outcome.FAILED
             }
         } finally {
             _busy.value = false

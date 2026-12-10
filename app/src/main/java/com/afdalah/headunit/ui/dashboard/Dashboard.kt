@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -541,12 +542,18 @@ private fun HotspotButton(actions: HeadUnitActions) {
     val app = LocalContext.current.app
     val on by com.afdalah.headunit.system.CellularLink.hotspotOn.collectAsStateWithLifecycle()
     val busy by com.afdalah.headunit.system.CellularLink.busy.collectAsStateWithLifecycle()
+    val clients by com.afdalah.headunit.system.CellularLink.clients.collectAsStateWithLifecycle()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     ConnectButton(
         icon = R.drawable.ic_radio, name = if (on) "Hotspot" else null,
         connected = on, busy = busy, what = "Hotspot",
         busyLabel = if (on) "Turning off…" else "Turning on…",
-        label = if (on) "Hotspot on. Turn off" else "Turn on hotspot",
+        label = when {
+            on && clients > 0 -> "Hotspot on, $clients ${if (clients == 1) "device" else "devices"} connected. Turn off"
+            on -> "Hotspot on. Turn off"
+            else -> "Turn on hotspot"
+        },
+        badge = if (on) clients else 0,
     ) {
         if (busy) return@ConnectButton
         scope.launch {
@@ -627,7 +634,7 @@ private fun QrCode(text: String, modifier: Modifier) {
 @Composable
 private fun ConnectButton(
     icon: Int, name: String?, connected: Boolean, busy: Boolean, what: String, pulse: Boolean = false,
-    busyLabel: String = "Connecting…", label: String? = null, onClick: () -> Unit,
+    busyLabel: String = "Connecting…", label: String? = null, badge: Int = 0, onClick: () -> Unit,
 ) {
     val c = HuTheme.colors
     val a11y = label
@@ -662,8 +669,17 @@ private fun ConnectButton(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
     ) {
-        HuIcon(icon, null, size = HuDimens.iconSmall, tint = tint,
-            modifier = Modifier.graphicsLayer { alpha = beat; scaleX = 0.9f + 0.1f * beat; scaleY = scaleX })
+        Box {
+            HuIcon(icon, null, size = HuDimens.iconSmall, tint = tint,
+                modifier = Modifier.graphicsLayer { alpha = beat; scaleX = 0.9f + 0.1f * beat; scaleY = scaleX })
+            // A count over the icon's top-right corner (e.g. devices on the hotspot).
+            if (badge > 0) Box(
+                Modifier.align(Alignment.TopEnd).offset(x = 12.dp, y = (-10).dp)
+                    .widthIn(min = 22.dp).height(22.dp).clip(HuShapes.pill).background(c.green)
+                    .padding(horizontal = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) { HuText(if (badge > 9) "9+" else "$badge", HuTheme.type.caption, color = androidx.compose.ui.graphics.Color.Black, maxLines = 1) }
+        }
         if (label != null) HuText(label, HuTheme.type.caption, color = if (connected) c.labelPrimary else c.labelSecondary, maxLines = 1)
     }
 }
