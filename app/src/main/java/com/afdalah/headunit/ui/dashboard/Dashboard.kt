@@ -588,17 +588,12 @@ private fun HotspotQr() {
     val paper = QrPaper.copy(alpha = if (night) 0.8f else 1f)
     AnimatedVisibility(on && payload != null, enter = HuMotion.enterRow(HuTheme.reduceMotion), exit = HuMotion.exitRow(HuTheme.reduceMotion)) {
         val p = payload ?: return@AnimatedVisibility
-        Row(
-            Modifier.clip(HuShapes.button).huClickable(label = "Hotspot QR code. Show larger") { big = true },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            HuText("Scan to join", HuTheme.type.caption, Modifier.width(48.dp), color = HuTheme.colors.labelSecondary, textAlign = TextAlign.End)
-            // 12 dp corners around 8 dp of paper: the code's own corners sit on a 4 dp radius.
-            Box(Modifier.size(84.dp).clip(RoundedCornerShape(12.dp)).background(paper).padding(8.dp)) {
-                QrCode(p, Modifier.fillMaxSize())
-            }
-        }
+        // 12 dp corners around 8 dp of paper: the code's own corners sit on a 4 dp radius.
+        Box(
+            Modifier.size(84.dp).clip(RoundedCornerShape(12.dp)).background(paper)
+                .huClickable(label = "Hotspot QR code. Show larger") { big = true }
+                .padding(8.dp),
+        ) { QrCode(p, Modifier.fillMaxSize()) }
     }
     if (big && on && payload != null) {
         androidx.compose.ui.window.Dialog(onDismissRequest = { big = false }) {
@@ -693,7 +688,8 @@ private fun ConnectButton(
             // A count over the icon's top-right corner (e.g. devices on the hotspot).
             if (badge > 0) Box(
                 Modifier.align(Alignment.TopEnd).offset(x = 12.dp, y = (-12).dp)
-                    .widthIn(min = 24.dp).height(24.dp).clip(HuShapes.pill).background(c.fill)
+                    .widthIn(min = 24.dp).height(24.dp).clip(HuShapes.pill)
+                    .background(c.labelPrimary.copy(alpha = 0.24f)) // A step above the button's own fill.
                     .padding(horizontal = 8.dp),
                 contentAlignment = Alignment.Center,
             ) { HuText(if (badge > 9) "9+" else "$badge", HuTheme.type.caption, color = c.labelPrimary, maxLines = 1) }
