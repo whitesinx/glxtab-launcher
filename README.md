@@ -209,7 +209,7 @@ launcher://mode/parked   launcher://mode/standby
 - The sidebar holds the clock and date, the mode pill, pinned apps (line icons) then App Library, and at its foot
   the tablet's state: battery, GPS and tablet temperature (orange when hot). The bottom bar holds, on the left, the trip's
   arrival time, or without a trip the most used top place you're not at with the drive time now ("Kalibata
-  borneo · 24 min · tap to go"; Valhalla, refreshed every 5 min; tap starts the in-card trip), and the buttons on the right: Close Maps, hotspot QR (while on), Hotspot, Bluetooth, Wi-Fi, dark/light, Settings, Home. Home
+  borneo · 24 min · tap to go"; Valhalla, refreshed every 5 min; tap starts the in-card trip), and the buttons on the right: Close Maps, Hotspot (with its QR code while on), Bluetooth, Wi-Fi, dark/light, Settings, Home. Home
   always sits in the far-right corner: buttons that come and go or change width are at the group's left end.
 - Settings › Display › Theme: Classic (solid panels), Glass (see-through panels), Midnight (always dark); the chosen
   one has an outline. Place search is opaque with a "Search a place" hint; "Clear all" forgets every top place.
@@ -227,10 +227,11 @@ launcher://mode/parked   launcher://mode/standby
   screen: Android 13 keeps hotspot control for system apps. One UI doesn't tell ordinary apps when the hotspot
   starts or stops, so the head unit checks its network interface (`swlan0`) every 2 s. With Wi-Fi sharing on
   (One UI's default here) the tablet stays on Wi-Fi while the hotspot runs.
-  - Connected devices: a green count on the icon's top-right corner. It's read from `dumpsys wifi` every ~6 s,
+  - Connected devices: a count in a small grey chip on the icon's top-right corner. It's read from `dumpsys wifi` every ~6 s,
     which needs a one-time `adb shell pm grant com.afdalah.headunit android.permission.DUMP`; without it, no count.
-  - QR code: while the hotspot is on, a small QR code sits left of the button (scan it with a phone camera to
-    join; tap for a big one with the name and password). Android doesn't let apps read the hotspot's name and
+  - QR code: while the hotspot is on, the button widens into one pill with a small QR code on its left (scan it
+    with a phone camera to join; tap the code for a big one with the name and password). Off-white, a little
+    dimmer in Night Drive. Android doesn't let apps read the hotspot's name and
     password, so they're in `cellular.hotspotName` and `cellular.hotspotPassword` in config.json (over adb:
     `adb shell content query --uri content://com.samsung.android.wifi.softap/softapInfo` shows them). Without a
     name there's no QR code.

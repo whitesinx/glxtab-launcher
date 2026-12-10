@@ -351,7 +351,6 @@ private fun TripBar(speedKmh: Float?, moving: Boolean, actions: HeadUnitActions)
                     }
                 }
             }
-            HotspotQr()
             HotspotButton(actions)
             BluetoothButton(actions)
             WifiButton(actions)
@@ -536,66 +535,69 @@ private fun BluetoothButton(actions: HeadUnitActions) {
 
 /**
  * Mobile Hotspot (off by default): one tap turns it on, mobile data too if needed; on, it's green and a tap turns
- * it off. Both go through One UI's own switches (see CellularLink).
+ * it off. Both go through One UI's own switches (see CellularLink). While it's on, the button widens into one
+ * pill with a small QR code that joins it (tap the code for a big one) and a device count on the icon.
  */
 @Composable
 private fun HotspotButton(actions: HeadUnitActions) {
     val app = LocalContext.current.app
+    val c = HuTheme.colors
     val on by com.afdalah.headunit.system.CellularLink.hotspotOn.collectAsStateWithLifecycle()
     val busy by com.afdalah.headunit.system.CellularLink.busy.collectAsStateWithLifecycle()
     val clients by com.afdalah.headunit.system.CellularLink.clients.collectAsStateWithLifecycle()
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
-    ConnectButton(
-        icon = R.drawable.ic_radio, name = if (on) "Hotspot" else null,
-        connected = on, busy = busy, what = "Hotspot",
-        busyLabel = if (on) "Turning off…" else "Turning on…",
-        label = when {
-            on && clients > 0 -> "Hotspot on, $clients ${if (clients == 1) "device" else "devices"} connected. Turn off"
-            on -> "Hotspot on. Turn off"
-            else -> "Turn on hotspot"
-        },
-        badge = if (on) clients else 0,
-    ) {
-        if (busy) return@ConnectButton
-        scope.launch {
-            when (com.afdalah.headunit.system.CellularLink.setHotspot(app, !on)) {
-                com.afdalah.headunit.system.CellularLink.Outcome.NO_SERVICE ->
-                    actions.showHint("Turn on the head unit's accessibility service to switch the hotspot")
-                com.afdalah.headunit.system.CellularLink.Outcome.FAILED -> actions.showHint("Hotspot didn't switch. Try again")
-                com.afdalah.headunit.system.CellularLink.Outcome.DONE ->
-                    if (!on && app.configRepository.config.value.cellular.hotspotName.isBlank()) {
-                        actions.showHint("Add the hotspot name and password in config.json to show a QR code")
-                    }
-            }
-        }
-    }
-}
-
-/** While the hotspot is on: a small QR code that joins it (phone camera). Tap for a big one. */
-@Composable
-private fun HotspotQr() {
-    val app = LocalContext.current.app
-    val on by com.afdalah.headunit.system.CellularLink.hotspotOn.collectAsStateWithLifecycle()
     val cell = app.configRepository.config.collectAsStateWithLifecycle().value.cellular
     val payload = remember(cell.hotspotName, cell.hotspotPassword) {
         if (cell.hotspotName.isBlank()) null
         else com.afdalah.headunit.system.CellularLink.wifiQrPayload(cell.hotspotName, cell.hotspotPassword)
     }
+    val showQr = on && payload != null
     var big by remember { mutableStateOf(false) }
     // Off-white, not pure white: the brightest thing in a dark cabin. Dimmed a little more in Night Drive
     // (phones still read it).
     val night = app.modeManager.state.collectAsStateWithLifecycle().value.mode == com.afdalah.headunit.mode.Mode.NIGHT
     val paper = QrPaper.copy(alpha = if (night) 0.8f else 1f)
-    AnimatedVisibility(on && payload != null, enter = HuMotion.enterRow(HuTheme.reduceMotion), exit = HuMotion.exitRow(HuTheme.reduceMotion)) {
-        val p = payload ?: return@AnimatedVisibility
-        // 12 dp corners around 8 dp of paper: the code's own corners sit on a 4 dp radius.
-        Box(
-            Modifier.size(84.dp).clip(RoundedCornerShape(12.dp)).background(paper)
-                .huClickable(label = "Hotspot QR code. Show larger") { big = true }
-                .padding(8.dp),
-        ) { QrCode(p, Modifier.fillMaxSize()) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    // A full stadium alone; with the code inside, 24 dp corners so the square code nests (24 = 16 + 8 padding).
+    val radius by androidx.compose.animation.core.animateDpAsState(if (showQr) 24.dp else 42.dp, label = "hotspotRadius")
+    Row(
+        Modifier.height(84.dp).clip(RoundedCornerShape(radius)).background(c.fill),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AnimatedVisibility(showQr, enter = HuMotion.enterRow(HuTheme.reduceMotion), exit = HuMotion.exitRow(HuTheme.reduceMotion)) {
+            val p = payload ?: return@AnimatedVisibility
+            Box(
+                Modifier.padding(start = 8.dp).size(68.dp).clip(RoundedCornerShape(16.dp)).background(paper)
+                    .huClickable(label = "Hotspot QR code. Show larger") { big = true }
+                    .padding(6.dp),
+            ) { QrCode(p, Modifier.fillMaxSize()) }
+        }
+        ConnectButton(
+            icon = R.drawable.ic_radio, name = if (on) "Hotspot" else null,
+            connected = on, busy = busy, what = "Hotspot",
+            busyLabel = if (on) "Turning off…" else "Turning on…",
+            label = when {
+                on && clients > 0 -> "Hotspot on, $clients ${if (clients == 1) "device" else "devices"} connected. Turn off"
+                on -> "Hotspot on. Turn off"
+                else -> "Turn on hotspot"
+            },
+            badge = if (on) clients else 0,
+            filled = false, // The pill around it is the fill.
+        ) {
+            if (busy) return@ConnectButton
+            scope.launch {
+                when (com.afdalah.headunit.system.CellularLink.setHotspot(app, !on)) {
+                    com.afdalah.headunit.system.CellularLink.Outcome.NO_SERVICE ->
+                        actions.showHint("Turn on the head unit's accessibility service to switch the hotspot")
+                    com.afdalah.headunit.system.CellularLink.Outcome.FAILED -> actions.showHint("Hotspot didn't switch. Try again")
+                    com.afdalah.headunit.system.CellularLink.Outcome.DONE ->
+                        if (!on && app.configRepository.config.value.cellular.hotspotName.isBlank()) {
+                            actions.showHint("Add the hotspot name and password in config.json to show a QR code")
+                        }
+                }
+            }
+        }
     }
-    if (big && on && payload != null) {
+    if (big && showQr && payload != null) {
         androidx.compose.ui.window.Dialog(onDismissRequest = { big = false }) {
             Column(
                 Modifier.clip(RoundedCornerShape(20.dp)).background(paper)
@@ -647,7 +649,7 @@ private fun QrCode(text: String, modifier: Modifier) {
 @Composable
 private fun ConnectButton(
     icon: Int, name: String?, connected: Boolean, busy: Boolean, what: String, pulse: Boolean = false,
-    busyLabel: String = "Connecting…", label: String? = null, badge: Int = 0, onClick: () -> Unit,
+    busyLabel: String = "Connecting…", label: String? = null, badge: Int = 0, filled: Boolean = true, onClick: () -> Unit,
 ) {
     val c = HuTheme.colors
     val a11y = label
@@ -669,7 +671,7 @@ private fun ConnectButton(
             .height(84.dp)
             .widthIn(min = 84.dp, max = 176.dp)
             .clip(HuShapes.pill)
-            .background(c.fill)
+            .background(if (filled) c.fill else androidx.compose.ui.graphics.Color.Transparent)
             .huClickable(
                 label = a11y ?: when {
                     busy -> "Connecting $what"
