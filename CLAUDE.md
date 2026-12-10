@@ -50,3 +50,7 @@ Pair with `adb pair <ip>:<pair-port> <code>`, then `adb connect <ip>:<adb-port>`
 - 1.0.8 (versionCode 9), 10 Dec 2026: next likely place with drive time in the bottom bar (Valhalla every 5 min),
   off-white Play in the folded strip, opaque search with hint and quiet Clear all, theme names Classic / Glass /
   Midnight with outline selection, plain Settings copy (commit 5815f8b). Not tested: starting a trip from the bar.
+- 1.0.9 (versionCode 10), 10 Dec 2026: Telkomsel SIM follows the car (Flight mode off on connect; hotspot off,
+  Flight mode on, Bluetooth back on at disconnect; only SIM can't be switched off), hotspot button in the bottom
+  bar with a small QR code (commit 650549d). `airplane_mode_radios=cell,nfc,wimax` set over adb so Wi-Fi stays on.
+  Not tested on the device: the car flow and the hotspot switch; no QR until hotspotName/Password are in config.json.
