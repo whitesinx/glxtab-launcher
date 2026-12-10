@@ -106,10 +106,10 @@ object CellularLink {
         }
     }
 
-    private fun apInterfaceUp(): Boolean = runCatching {
+    private fun apInterfaceUp(addressNeeded: Boolean = true): Boolean = runCatching {
         java.net.NetworkInterface.getNetworkInterfaces()?.toList().orEmpty().any { n ->
             (n.name == "swlan0" || n.name.startsWith("ap") || n.name.startsWith("softap")) &&
-                n.isUp && n.interfaceAddresses.any { it.address is java.net.Inet4Address }
+                n.isUp && (!addressNeeded || n.interfaceAddresses.any { it.address is java.net.Inet4Address })
         }
     }.getOrDefault(false)
 
@@ -120,8 +120,11 @@ object CellularLink {
         val p = Runtime.getRuntime().exec(arrayOf("dumpsys", "wifi"))
         var up = false
         var count: Int? = null
+        var n = 0
+        val head = StringBuilder()
         p.inputStream.bufferedReader().useLines { lines ->
             for (line in lines) {
+                if (n++ < 3) head.append(line.take(160)).append(" / ")
                 val l = line.trim()
                 if (l.startsWith("mIfaceIsUp:")) up = l.endsWith("true")
                 else if (l.startsWith("getConnectedClientList().size():") && up) {
@@ -133,7 +136,8 @@ object CellularLink {
         p.waitFor()
         if (count == null && !dumpWarned) {
             dumpWarned = true
-            Log.w("Hotspot clients: no count from dumpsys (grant android.permission.DUMP over adb)")
+            val err = p.errorStream.bufferedReader().readText().take(300)
+            Log.w("Hotspot clients: no count from dumpsys ($n lines: $head err: $err)")
         }
         count
     }.getOrNull()
@@ -205,26 +209,29 @@ object CellularLink {
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
                 )
                 // On the tablet Settings opens two-pane through a deep link first: allow it time to draw.
-                var flipped = false
+                // Tap once only: One UI's switch keeps reporting its old state to accessibility for a while, and
+                // a second tap would turn the hotspot straight back off (seen on the device).
+                var tapped = false
                 var found = false
                 for (i in 0 until 40) {
                     delay(250)
                     val r = LockScreenService.hotspotSwitch(on) ?: continue
                     found = true
-                    if (!r) { flipped = true; break } // The switch shows the state we want: done.
-                    // Tapped: One UI may ask first (e.g. a Wi-Fi sharing note); confirm, then look again.
-                    delay(400)
-                    LockScreenService.confirmDialog()
+                    tapped = r
+                    break
                 }
                 if (!found) Log.w("Hotspot: switch not found. Screen: ${LockScreenService.describeScreen()}")
-                // Leave as soon as the switch has flipped; the interface comes up (or down) on its own.
-                LockScreenService.back()
-                val reached = flipped && withTimeoutOrNull(8_000) {
-                    while (apInterfaceUp() != on) delay(300)
+                // Then watch the hotspot's interface, confirming a dialog if One UI asks first.
+                val reached = found && withTimeoutOrNull(if (tapped) 10_000L else 3_000L) {
+                    while (apInterfaceUp(addressNeeded = false) != on) {
+                        LockScreenService.confirmDialog()
+                        delay(250)
+                    }
                 } != null
-                _hotspotOn.value = apInterfaceUp()
-                Log.i("Hotspot ${if (on) "on" else "off"}: ${if (reached) "done" else if (flipped) "switched, not up yet" else "not switched"}")
-                if (flipped) Outcome.DONE else Outcome.FAILED
+                LockScreenService.back()
+                _hotspotOn.value = apInterfaceUp(addressNeeded = false)
+                Log.i("Hotspot ${if (on) "on" else "off"}: ${if (reached) "done" else if (found) "not confirmed" else "switch not found"}")
+                if (reached) Outcome.DONE else Outcome.FAILED
             }
         } finally {
             _busy.value = false
