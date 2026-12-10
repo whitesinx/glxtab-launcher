@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -581,31 +582,48 @@ private fun HotspotQr() {
         else com.afdalah.headunit.system.CellularLink.wifiQrPayload(cell.hotspotName, cell.hotspotPassword)
     }
     var big by remember { mutableStateOf(false) }
+    // Off-white, not pure white: the brightest thing in a dark cabin. Dimmed a little more in Night Drive
+    // (phones still read it).
+    val night = app.modeManager.state.collectAsStateWithLifecycle().value.mode == com.afdalah.headunit.mode.Mode.NIGHT
+    val paper = QrPaper.copy(alpha = if (night) 0.8f else 1f)
     AnimatedVisibility(on && payload != null, enter = HuMotion.enterRow(HuTheme.reduceMotion), exit = HuMotion.exitRow(HuTheme.reduceMotion)) {
         val p = payload ?: return@AnimatedVisibility
-        Box(
-            Modifier.size(84.dp).clip(HuShapes.button).background(androidx.compose.ui.graphics.Color.White)
-                .huClickable(label = "Hotspot QR code. Show larger") { big = true }
-                .padding(6.dp),
-        ) { QrCode(p, Modifier.fillMaxSize()) }
+        Row(
+            Modifier.clip(HuShapes.button).huClickable(label = "Hotspot QR code. Show larger") { big = true },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            HuText("Scan to join", HuTheme.type.caption, Modifier.width(48.dp), color = HuTheme.colors.labelSecondary, textAlign = TextAlign.End)
+            // 12 dp corners around 8 dp of paper: the code's own corners sit on a 4 dp radius.
+            Box(Modifier.size(84.dp).clip(RoundedCornerShape(12.dp)).background(paper).padding(8.dp)) {
+                QrCode(p, Modifier.fillMaxSize())
+            }
+        }
     }
     if (big && on && payload != null) {
         androidx.compose.ui.window.Dialog(onDismissRequest = { big = false }) {
             Column(
-                Modifier.clip(HuShapes.panel).background(androidx.compose.ui.graphics.Color.White)
+                Modifier.clip(RoundedCornerShape(20.dp)).background(paper)
                     .huClickable(label = "Close") { big = false }.padding(32.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 QrCode(payload, Modifier.size(360.dp))
-                HuText(cell.hotspotName, HuTheme.type.title3, color = androidx.compose.ui.graphics.Color.Black, maxLines = 1)
+                Spacer(Modifier.height(8.dp))
+                HuText(cell.hotspotName, HuTheme.type.title3, color = QrInk, maxLines = 1)
                 if (cell.hotspotPassword.isNotEmpty()) {
-                    HuText(cell.hotspotPassword, HuTheme.type.body, color = androidx.compose.ui.graphics.Color(0xFF555555), maxLines = 1)
+                    HuText(cell.hotspotPassword, HuTheme.type.body, color = QrInkSecondary, maxLines = 1)
                 }
+                HuText("Tap to close", HuTheme.type.caption, color = QrInkSecondary, maxLines = 1)
             }
         }
     }
 }
+
+/** QR paper and ink: off-white from the light ramp, and its label colours (iOS label / secondaryLabel). */
+private val QrPaper = androidx.compose.ui.graphics.Color(0xFFE9E9E6)
+private val QrInk = androidx.compose.ui.graphics.Color(0xFF000000)
+private val QrInkSecondary = androidx.compose.ui.graphics.Color(0xFF3C3C43).copy(alpha = 0.78f)
 
 /** A QR code drawn as black squares on what's behind it (put it on white). */
 @Composable
@@ -621,7 +639,7 @@ private fun QrCode(text: String, modifier: Modifier) {
         val cellPx = size.minDimension / n
         for (y in 0 until n) for (x in 0 until n) {
             if (matrix[x, y]) drawRect(
-                androidx.compose.ui.graphics.Color.Black,
+                QrInk,
                 topLeft = androidx.compose.ui.geometry.Offset(x * cellPx, y * cellPx),
                 // A hair wider so neighbouring cells don't show seams.
                 size = androidx.compose.ui.geometry.Size(cellPx + 0.5f, cellPx + 0.5f),
@@ -674,11 +692,11 @@ private fun ConnectButton(
                 modifier = Modifier.graphicsLayer { alpha = beat; scaleX = 0.9f + 0.1f * beat; scaleY = scaleX })
             // A count over the icon's top-right corner (e.g. devices on the hotspot).
             if (badge > 0) Box(
-                Modifier.align(Alignment.TopEnd).offset(x = 12.dp, y = (-10).dp)
-                    .widthIn(min = 22.dp).height(22.dp).clip(HuShapes.pill).background(c.green)
-                    .padding(horizontal = 6.dp),
+                Modifier.align(Alignment.TopEnd).offset(x = 12.dp, y = (-12).dp)
+                    .widthIn(min = 24.dp).height(24.dp).clip(HuShapes.pill).background(c.fill)
+                    .padding(horizontal = 8.dp),
                 contentAlignment = Alignment.Center,
-            ) { HuText(if (badge > 9) "9+" else "$badge", HuTheme.type.caption, color = androidx.compose.ui.graphics.Color.Black, maxLines = 1) }
+            ) { HuText(if (badge > 9) "9+" else "$badge", HuTheme.type.caption, color = c.labelPrimary, maxLines = 1) }
         }
         if (label != null) HuText(label, HuTheme.type.caption, color = if (connected) c.labelPrimary else c.labelSecondary, maxLines = 1)
     }
